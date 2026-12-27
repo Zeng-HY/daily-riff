@@ -30,7 +30,7 @@ const tuner = new RC.Tuner(P, $('pegs'));
 /* run: a session in progress; piece: what is on the neck; wait: the card or question being shown; seen: bars looked at while playing from memory */
 let run = null, piece = null, wait = null, hearing = '', back = 'home', dirty = true, busyTill = 0, lock = null; const seen = new Set();
 
-function show(page) { for (const id of ['home', 'play', 'tuner', 'riffs', 'heard']) $(id).hidden = id !== page; scrollTo(0, 0); }
+function show(page) { if (page !== 'riffs') $('original').pause(); for (const id of ['home', 'play', 'tuner', 'riffs', 'heard']) $(id).hidden = id !== page; scrollTo(0, 0); }
 const paint = style => { document.body.dataset.style = style; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = getComputedStyle(document.body).getPropertyValue('--body').trim(); };
 async function awake(on) { try { if (on && navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); else if (!on && lock) { await lock.release(); lock = null; } } catch (e) { lock = null; } }
 const seg = (box, val, set) => { [...box.querySelectorAll('button')].forEach(b => { const on = +b.value === val; b.setAttribute('aria-checked', on); b.onclick = () => set(+b.value); }); };
@@ -298,6 +298,113 @@ function trend(D, tell) {
 }
 /* one weak move on its own, round and round */
 function drill(m) { back = 'heard'; run = null; P.unlock(); awake(true); const p = RC.pieces[m.id]; piece = p; uncard(); put({ id: m.id, piece: RC.drill(p, m.key), a: 0, b: 0, bpm: Math.max(30, Math.round(RC.workBpm(p, st) * .85)), loops: 0, guide: true, band: false, title: m.name }); $('pSet').textContent = m.name; }
+/* A local listening reference. Only the media element holds the file URL. */
+const refAudio = $('original');
+let startAt = 0, endAt = null, audioFrame = 0;
+const stamp = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
+function marks(a, b) {
+  startAt = a; endAt = b;
+  $('markA').textContent = a ? 'A ' + stamp(a) : 'Set start';
+  $('markB').textContent = b ? 'B ' + stamp(b) : 'Set end';
+  $('clearAB').disabled = !a && !b;
+}
+function followAudio() {
+  cancelAnimationFrame(audioFrame);
+  if (refAudio.paused || !endAt) return;
+  if (refAudio.currentTime >= endAt || refAudio.currentTime < startAt - .02) refAudio.currentTime = startAt;
+  audioFrame = requestAnimationFrame(followAudio);
+}
+refAudio.onplay = followAudio;
+refAudio.onended = () => {
+  if (endAt && $('reference').open && !$('riffs').hidden) {
+    refAudio.currentTime = startAt;
+    refAudio.play().catch(() => {});
+  }
+};
+$('reference').ontoggle = () => { if (!$('reference').open) refAudio.pause(); };
+$('recording').onchange = ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  refAudio.pause(); marks(0, null);
+  if (refAudio.src) URL.revokeObjectURL(refAudio.src);
+  $('excerpt').hidden = true;
+  $('audioName').textContent = f.name;
+  refAudio.src = URL.createObjectURL(f);
+  ev.target.value = '';
+};
+refAudio.onloadedmetadata = () => { $('excerpt').hidden = false; refAudio.playbackRate = +$('rate').value; };
+refAudio.onerror = () => { $('excerpt').hidden = true; $('audioName').textContent = 'Cannot play this file. Try MP3 or WAV.'; };
+$('rate').onchange = () => { refAudio.playbackRate = +$('rate').value; };
+$('markA').onclick = () => marks(refAudio.currentTime, null);
+$('markB').onclick = () => {
+  if (refAudio.currentTime <= startAt + .2) { $('markB').textContent = 'Seek later'; return; }
+  marks(startAt, refAudio.currentTime); refAudio.currentTime = startAt; followAudio();
+};
+$('clearAB').onclick = () => marks(0, null);
+$('add').addEventListener('reset', () => { refAudio.pause(); refAudio.playbackRate = 1; $('reference').open = false; });
+const jazz = slug => 'https://www.jazzguitar.be/blog/' + slug + '/';
+const sheet = slug => 'https://www.sheetmusicplus.com/en/product/' + slug + '.html';
+const book = slug => 'https://www.halleonard.com/product/' + slug;
+const standards = ['Hal Leonard · chord-melody TAB', book('198594/first-50-jazz-standards-you-should-play-on-guitar')];
+const wonder = ['Hal Leonard · chords only', book('120862/stevie-wonder-guitar-chord-songbook')];
+const editions = [
+  ['The Girl from Ipanema', 'Getz/Gilberto · Compare João’s accompaniment in D♭ with our F study. Listen for the space between bass and chords.',
+    ['Getz/Gilberto · rhythm TAB', jazz('the-girl-from-ipanema-chords')],
+    ['Hal Leonard · Latin play-along', book('700939/latin')],
+    ['Philip Jackson · melody & diagrams', sheet('the-girl-from-ipanema-garota-de-ipanema-21391259')],
+    ['Jobim · easy TAB', book('702236/best-of-antonio-carlos-jobim')], standards],
+  ['Fly Me to the Moon', 'Sinatra & Basie · Listen for the swing pulse. The built-in bossa study has a different accompaniment.',
+    ['Jazz Guitar · Sinatra chord lesson', jazz('fly-me-to-the-moon-chords')],
+    ['Hamed Salehpour · solo fingerstyle', sheet('fly-me-to-the-moon-23174697')], standards],
+  ['Isn’t She Lovely', 'Stevie Wonder · Songs in the Key of Life. Start with the shuffle lesson. The solo versions reinterpret the vocal line.',
+    ['Guitar Social Club · shuffle & chords', 'https://guitarsocialclub.com/en/blog/songs/isnt-she-lovely-guitar/'], wonder,
+    ['Six String Fingerpicking · solo TAB', 'https://sixstringfingerpicking.com/songs/isnt-she-lovely-guitar-lesson/'],
+    ['R. Salvario · solo TAB', sheet('isn-t-she-lovely-23182557')],
+    ['Miller & Quayle cover · advanced TAB', sheet('isn-t-she-lovely-22425874')]],
+  ['Superstition', 'Stevie Wonder · Compare how each guitarist adapts the keyboard groove.',
+    ['JustinGuitar · guitar lesson', 'https://www.justinguitar.com/songs/stevie-wonder-superstition-chords-tabs-guitar-lesson-sg-065'],
+    ['Paolo Sereno · acoustic TAB', sheet('superstition-20267741')], wonder],
+  ['Sir Duke', 'Stevie Wonder · Separate the guitar part from the bass when comparing attacks.',
+    ['Jorge Juárez · guitar TAB', sheet('sir-duke-21666542')], ['Hal Leonard · bass TAB', sheet('sir-duke-19481953')], wonder],
+  ['Higher Ground', 'Stevie Wonder · Compare the solo arrangement with the full band.',
+    ['Kent Nishimura · solo guitar', sheet('higher-ground-arr-kent-nishimura-22117472')], wonder],
+  ['Just the Two of Us', 'Grover Washington Jr. & Bill Withers · Focus on accompaniment under the vocal.',
+    ['PianoSheetNow · guitar TAB', sheet('just-the-two-of-us-20198166')]],
+  ['Autumn Leaves', 'Jazz standard · Match the key of your recording before playing along.',
+    ['Jazz Guitar · accompaniment', jazz('autumn-leaves-easy-jazz-guitar-chords')],
+    ['Jazz Guitar · melody TAB', jazz('autumn-leaves-melody-guitar')], standards],
+  ['Blue Bossa', 'Kenny Dorham · This lesson focuses on melody and improvisation.',
+    ['Jazz Guitar · video & TAB', jazz('blue-bossa')]],
+  ['Satin Doll', 'Jazz standard · Use this solo version to compare voicings.', standards]
+];
+const artists = new Map();
+const videos = new Map();
+for (const [artist, title, id, access, version] of RC.lessons) {
+  const url = id.startsWith('BV') ? 'https://www.bilibili.com/video/' + id + '/' : 'https://www.youtube.com/watch?v=' + id;
+  artists.set(title, artist);
+  if (!videos.has(title)) videos.set(title, []);
+  videos.get(title).push(['▶ ' + access + ' · ' + version, url]);
+}
+for (const [name, links] of videos) {
+  const entry = editions.find(e => e[0] === name);
+  if (entry) entry.splice(2, 0, ...links);
+  else editions.push([name, '', ...links]);
+}
+editions.find(e => e[0] === 'Blackbird').push(['GuitarZero2Hero · lesson', 'https://www.guitarzero2hero.com/songs/blackbird-the-beatles-guitar-lesson']);
+const groups = new Map();
+for (const name of [...videos.keys(), ...editions.map(e => e[0]).filter(n => !videos.has(n))]) {
+  const artist = artists.get(name) || 'More studies';
+  if (!groups.has(artist)) groups.set(artist, h('optgroup', { label: artist }));
+  groups.get(artist).append(h('option', { value: editions.findIndex(e => e[0] === name) }, name === 'Gravity' ? 'Gravity · Live in LA' : name));
+}
+$('edition').replaceChildren(...groups.values());
+function showEdition() {
+  const [, note, ...links] = editions[$('edition').value];
+  $('sources').replaceChildren(...(note ? [h('p', {}, note)] : []), ...links.map(([label, href]) =>
+    h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, label + ' ↗')));
+}
+$('edition').onchange = showEdition;
+$('add').addEventListener('reset', () => { $('editions').open = false; setTimeout(showEdition, 0); });
+showEdition();
 let info = null;
 const say = (t, bad) => { $('msg').textContent = t; $('msg').classList.toggle('bad', !!bad); };
 $('file').onchange = async ev => {
@@ -311,6 +418,7 @@ $('add').onsubmit = ev => {
   ev.preventDefault(); let p; try {
     if (info) { const a = Math.max(1, +$('from').value || 1), b = Math.min(info.bars, Math.max(a, +$('to').value || a)); p = RC.fromScore(info, +$('track').value, a - 1, b - 1, $('name').value.trim()); } else p = RC.fromText($('text').value, $('name').value.trim(), Math.max(40, Math.min(200, +$('bpmIn').value || 80)));
   } catch (e) { return say(e.message, true); }
+  RC.setFeel(p, $('feel').value);
   $('add').reset(); $('more').hidden = true; info = null; say(''); riffs(); keepSong(p);
 };
 /* a new song goes straight into the daily practice, and opens. The same song again: the new version replaces the old, and what you know of it stays */

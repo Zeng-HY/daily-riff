@@ -72,15 +72,40 @@
     <div id="lists"></div>
     <form id="add" class="paper" novalidate>
       <h2>Learn a real song</h2>
-      <p>The riffs here are my own, written to train the skills. For the real “Castles Made of Sand”, or any other song, add its tab. It becomes the song in your daily practice, a few bars a day.</p>
+      <p>Built-in riffs are studies. Add your own tab to practise a specific recording.</p>
+      <details id="editions">
+        <summary>Find a tab by recording</summary>
+        <p class="tip">优先看伴奏版。展开 YouTube 说明栏找谱，部分需付费。视频谱可跟弹，PDF 仅供阅读。</p>
+        <label>Song<select id="edition"></select></label>
+        <div id="sources" aria-live="polite"></div>
+      </details>
+      <details id="reference">
+        <summary>Loop your own recording</summary>
+        <label class="pick">Choose audio<input type="file" accept="audio/*" id="recording"></label>
+        <p class="tip" id="audioName" role="status">Stays on this device for this session.</p>
+        <div id="excerpt" hidden>
+          <audio controls preload="auto" id="original"></audio>
+          <div class="two">
+            <button type="button" id="markA">Set start</button>
+            <button type="button" id="markB">Set end</button>
+            <select id="rate" aria-label="Recording speed"><option value="1">100%</option><option value=".85">85%</option><option value=".75">75%</option><option value=".5">50%</option></select>
+            <button type="button" id="clearAB">Clear loop</button>
+          </div>
+        </div>
+      </details>
       <label class="pick">Choose a tab file<input type="file" id="file"></label>
       <textarea id="text" rows="5" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Paste a text tab or a song link" placeholder="or paste a text tab or a song link here"></textarea>
-      <p class="tip">Guitar Pro and MusicXML files keep the real rhythm. Pasted text only guesses it from the spacing.</p>
+      <p class="tip">Guitar Pro and MusicXML use written timing at one practice tempo. Text spacing only approximates rhythm.</p>
       <div id="more" hidden>
         <label>Name<input type="text" id="name" maxlength="60"></label>
         <label id="bpmBox">Full speed, beats a minute<input type="number" id="bpmIn" value="80" min="40" max="200" inputmode="numeric"></label>
         <label id="trackBox" hidden>Guitar part<select id="track"></select></label>
         <div id="spanBox" class="two" hidden><label>From bar<input type="number" id="from" min="1" inputmode="numeric"></label><label>to bar<input type="number" id="to" min="1" inputmode="numeric"></label></div>
+        <label>Rhythm<select id="feel">
+          <option value="auto">As written</option><option value="straight">Straight</option>
+          <option value="8">Swing eighths</option><option value="16">Swing sixteenths</option>
+        </select></label>
+        <p class="tip">Keep “As written” for explicit triplets. Swing shifts evenly spaced notes.</p>
         <button type="submit" class="pri">Add riff</button>
       </div>
       <p id="msg" role="status"></p>

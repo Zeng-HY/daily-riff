@@ -34,6 +34,21 @@ try {   /* accents, ghost notes and written dynamics */
   const a = read('5.3{ac}.4 5.3.4 5.3{g}.4 5.3.4'), b = read('5.3.4{dy pp} 5.3.4{dy ff} 5.3.4{dy p} 5.3.4{dy f}'); check('accent and ghost note', a[0] > .9 && a[2] < .5 && a[1] > a[2] && a[1] < a[0], a.join(' ')); check('written dynamics', b[1] > b[3] && b[3] > b[2] && b[2] > b[0], b.join(' '));
 } catch (e) { check('dynamics', false, e.stack.split('\n').slice(0, 3).join(' ')); }
 { const q = RC.compile(RC.fromText(['e|--------------------|', 'B|--5----(5)---5-----|', 'G|--------------------|', 'D|--------------------|', 'A|--------------------|', 'E|--------------------|'].join('\n'), '')), v = q.bars[0].ev.map(e => +e.v.toFixed(2)); check('a number in brackets is soft', v.length === 3 && v[1] < .5 && v[0] > .6 && v[2] > .5, v.join(' ')); }
+{
+  const info = RC.readScore(new Uint8Array(fs.readFileSync(path.join(__dirname, 'out', 'sample.gp'))), at);
+  const bars = info.score.masterBars;
+  bars[0].tempoAutomations = [{value: 99}];
+  bars[1].tempoAutomations = [{value: 140}];
+  bars[0].tripletFeel = at.model.TripletFeel.Dotted8th;
+  const p = RC.fromScore(info, 0, 0, 1);
+  check('tempo at selection start', p.bpm[1] === 99 && RC.fromScore(info, 0, 1, 1).bpm[1] === 140);
+  RC.setFeel(p, 'auto');
+  check('written dotted eighths', p.swing[0] === 2 && p.swing[1] === .75);
+  RC.setFeel(p, '16');
+  check('sixteenth shuffle', p.swing[0] === 1 && p.swing[1] === 2/3);
+  RC.setFeel(p, 'straight');
+  check('straight override', !p.swing);
+}
 // --- real files in the older formats, if they have been fetched
 const dir = path.join(__dirname, 'samples'); if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
   try { const info = RC.readScore(new Uint8Array(fs.readFileSync(path.join(dir, f))), at), q = RC.fromScore(info, info.tracks[0].i, 0, Math.min(info.bars, 8) - 1); const N = q.bars.flatMap(b => b.ev).flatMap(e => e.notes);

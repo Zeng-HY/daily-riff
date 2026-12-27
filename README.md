@@ -55,6 +55,10 @@ It knows which note should come and checks whether that one sounded, so it hears
 
 “All riffs” takes a Guitar Pro or MusicXML file, a pasted text tab, or a song link. The song goes straight into the daily practice, a few bars a day.
 
+In **All riffs**, open **Find a tab by recording** to compare rhythm lessons, solo arrangements and chord books. Links lead to external editions. They do not load a score into Daily Riff. For listening practice, **Loop your own recording** accepts a local audio file. Move to the start, tap Set start, then tap Set end at the end of the phrase. The audio is not saved with progress or uploaded. The loop runs in the foreground independently of tab playback.
+
+For imported files, the selected first bar sets one tempo and rhythmic feel for the excerpt. Choose a shorter excerpt around a tempo change. Keep explicit triplets as written. Swing overrides are for evenly spaced notes.
+
 A **song link** carries a whole song behind the `#` of the address, a part that browsers do not send to any server. `node tools/link.cjs song.json` makes one; `RC.fromLink` in `src/importer.js` says what goes into the file.
 
 ## Files

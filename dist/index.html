@@ -114,6 +114,14 @@ svg { display: block; } .ico svg { width: 28px; height: 28px; fill: none; stroke
 .cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); padding: 6px var(--side) 40px; align-items: start; }
 #lists section + section { margin-top: 30px; } #lists h2 { font-size: 24px; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; gap: 20px; } #lists h2 .line { font-size: 18px; letter-spacing: 0; } #lists ul { list-style: none; padding: 0; } #lists li + li { border-color: rgb(248 240 222 / .24); }
 .own { display: flex; flex-wrap: wrap; gap: 10px; padding-bottom: 14px; } .own button { min-height: 44px; } .rm { padding: 0 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+#reference audio { display: block; width: 100%; min-width: 0; margin: 10px 0; }
+#reference .tip { overflow-wrap: anywhere; margin-top: 8px; }
+#excerpt button { min-height: 46px; border: 1px solid currentColor; border-radius: 8px; font-size: 16px; }
+#excerpt button:disabled { opacity: .5; }
+#add details summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+#editions label, #sources { margin-top: 10px; }
+#sources a { display: block; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; padding: 9px 0; color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+#add:has(details[open]), #add:has(#more:not([hidden])) { position: static; }
 #add { padding: 24px 26px; display: grid; gap: 14px; position: sticky; top: 16px; } #add h2 { font-size: 28px; } #more { display: grid; gap: 14px; } #add label { display: grid; gap: 4px; font-weight: 600; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 #add input:not([type=file]), #add textarea, #add select { width: 100%; min-height: 48px; padding: 9px 13px; border: 2px solid rgb(42 27 20 / .45); border-radius: 8px; background: #FFFBF0; color: var(--dark); font-weight: 500; } #add textarea { font: 14px/1.35 ui-monospace, Menlo, Consolas, monospace; white-space: pre; overflow: auto; resize: vertical; }
 #add .pick { display: grid; place-items: center; min-height: 54px; border-radius: 27px; box-shadow: inset 0 0 0 2.5px var(--body); cursor: pointer; } .pick:focus-within { outline: 3px solid var(--body); outline-offset: 3px; } #add input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; } .tip { font-size: 16px; } #msg:empty { display: none; } #msg.bad { font-weight: 700; color: #8E1423; } #add .pri { justify-self: start; }
@@ -199,15 +207,40 @@ svg { display: block; } .ico svg { width: 28px; height: 28px; fill: none; stroke
     <div id="lists"></div>
     <form id="add" class="paper" novalidate>
       <h2>Learn a real song</h2>
-      <p>The riffs here are my own, written to train the skills. For the real “Castles Made of Sand”, or any other song, add its tab. It becomes the song in your daily practice, a few bars a day.</p>
+      <p>Built-in riffs are studies. Add your own tab to practise a specific recording.</p>
+      <details id="editions">
+        <summary>Find a tab by recording</summary>
+        <p class="tip">优先看伴奏版。展开 YouTube 说明栏找谱，部分需付费。视频谱可跟弹，PDF 仅供阅读。</p>
+        <label>Song<select id="edition"></select></label>
+        <div id="sources" aria-live="polite"></div>
+      </details>
+      <details id="reference">
+        <summary>Loop your own recording</summary>
+        <label class="pick">Choose audio<input type="file" accept="audio/*" id="recording"></label>
+        <p class="tip" id="audioName" role="status">Stays on this device for this session.</p>
+        <div id="excerpt" hidden>
+          <audio controls preload="auto" id="original"></audio>
+          <div class="two">
+            <button type="button" id="markA">Set start</button>
+            <button type="button" id="markB">Set end</button>
+            <select id="rate" aria-label="Recording speed"><option value="1">100%</option><option value=".85">85%</option><option value=".75">75%</option><option value=".5">50%</option></select>
+            <button type="button" id="clearAB">Clear loop</button>
+          </div>
+        </div>
+      </details>
       <label class="pick">Choose a tab file<input type="file" id="file"></label>
       <textarea id="text" rows="5" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Paste a text tab or a song link" placeholder="or paste a text tab or a song link here"></textarea>
-      <p class="tip">Guitar Pro and MusicXML files keep the real rhythm. Pasted text only guesses it from the spacing.</p>
+      <p class="tip">Guitar Pro and MusicXML use written timing at one practice tempo. Text spacing only approximates rhythm.</p>
       <div id="more" hidden>
         <label>Name<input type="text" id="name" maxlength="60"></label>
         <label id="bpmBox">Full speed, beats a minute<input type="number" id="bpmIn" value="80" min="40" max="200" inputmode="numeric"></label>
         <label id="trackBox" hidden>Guitar part<select id="track"></select></label>
         <div id="spanBox" class="two" hidden><label>From bar<input type="number" id="from" min="1" inputmode="numeric"></label><label>to bar<input type="number" id="to" min="1" inputmode="numeric"></label></div>
+        <label>Rhythm<select id="feel">
+          <option value="auto">As written</option><option value="straight">Straight</option>
+          <option value="8">Swing eighths</option><option value="16">Swing sixteenths</option>
+        </select></label>
+        <p class="tip">Keep “As written” for explicit triplets. Swing shifts evenly spaced notes.</p>
         <button type="submit" class="pri">Add riff</button>
       </div>
       <p id="msg" role="status"></p>
@@ -1899,12 +1932,16 @@ RC.readScore = function (bytes, at) {
   return { score, tracks, title: [score.title, score.artist].filter(Boolean).join(', '), bars: score.masterBars.length };
 };
 RC.firstBar = (score, track) => { const b = score.tracks[track].staves[0].bars, i = b.findIndex(x => x.voices.some(v => v.beats.some(q => q.notes.length))); return Math.max(0, i); };
+RC.setFeel = (p, feel) => {
+  if (feel === 'straight') p.swing = null;
+  if (feel === '8' || feel === '16') p.swing = [feel === '8' ? 2 : 1, 2 / 3];
+};
 const LOUD = [.3, .38, .46, .54, .64, .74, .86, .96];      /* ppp to fff */
 RC.fromScore = function (info, track, from, to, title) {
   const { score } = info, staff = score.tracks[track].staves[0], tun = [...staff.stringTuning.tunings].reverse(), bars = [];
   const diff = tun.map((m, i) => m - STD[i]), base = [...diff].sort((a, b) => a - b)[2], alt = diff.map(d => d - base), cap = staff.capo || 0;
   const mb0 = score.masterBars[from], den = mb0.timeSignatureDenominator, spb = den === 8 && mb0.timeSignatureNumerator % 3 === 0 ? 6 : 16 / den; let tempo = score.tempo;
-  score.masterBars.slice(0, to + 1).forEach(m => { const a = m.tempoAutomations || []; if (a.length) tempo = a[a.length - 1].value; });
+  score.masterBars.slice(0, from + 1).forEach(m => { const a = m.tempoAutomations || []; if (a.length) tempo = a[a.length - 1].value; });
   const open = {};
   for (let i = from; i <= to; i++) {
     const mb = score.masterBars[i], bar = { len: mb.timeSignatureNumerator * 16 / mb.timeSignatureDenominator, ev: [], chords: [], harm: [] }, at = new Map();
@@ -1923,7 +1960,7 @@ RC.fromScore = function (info, track, from, to, title) {
   }
   /* how hard each note is played, if the file says so; most files say the same for all of them, and then the beat decides */
   const all = bars.flatMap(b => b.ev), says = new Set(all.map(e => e.how)).size > 1; for (const e of all) { if (says && LOUD[e.how] !== undefined) e.v = Math.max(.3, Math.min(1, LOUD[e.how] + .16 * (e.mark || 0))); delete e.how; }
-  const swing = { 1: [1, .64], 2: [2, .64] }[mb0.tripletFeel] || null;
+  const swing = { 1: [1, 2/3], 2: [2, 2/3], 3: [1, .75], 4: [2, .75], 5: [1, .25], 6: [2, .25] }[mb0.tripletFeel] || null;
   return finish(title || info.title, bars, tempo / (spb === 6 ? 1.5 : den === 8 ? .5 : 1), { spb, swing, alt: alt.some(Boolean) ? alt : undefined, band: spb === 4 ? 'beat' : null });
 };
 
@@ -2097,6 +2134,42 @@ RC.Tuner = Tuner;
 if (typeof module !== 'undefined') module.exports = RC;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
+/* Artist, title, video ID, access, version. No scores or audio. */
+globalThis.RC.lessons = [
+  ["John Mayer", "Gravity", "pgVXspHTKHw", "标注免费", "Zartimus · Where the Light Is 洛杉矶现场版。作者逐音讲解，屏幕同步谱，说明栏注明免费 PDF。"],
+  ["John Mayer", "Gravity", "UucAdKFP4Ls", "视频谱", "xRicky14 Tabs · Where the Light Is 乐队组曲，含 Gravity 和 Slow Dancing，可跟弹。"],
+  ["方大同", "小小虫", "BV1DN4y1v73A", "B 站", "一介野人 · 3:40 · 指定演奏视频，未确认有配套谱。"],
+  ["Bossa nova", "The Girl from Ipanema", "an1gSRzZ-MA", "说明栏", "Alt Guitar School · 17:38 进入 João Gilberto 版，说明栏列出配套 TAB。"],
+  ["Bossa nova", "The Girl from Ipanema", "CAGT7WfhfHQ", "说明栏", "D♭ 调伴奏与旋律教学，作者提到 18 页 PDF 和练习伴奏。"],
+  ["Frank Sinatra", "Fly Me to the Moon", "HhDPIfwLDlM", "说明栏", "1964 年版的简化 Swing 伴奏，完整资料在 Patreon。"],
+  ["Frank Sinatra", "Fly Me to the Moon", "tPitow4LhwY", "标注免费", "Guitar Improvisation · 独奏版，标题标明免费 TAB。"],
+  ["Stevie Wonder", "Isn’t She Lovely", "mz_TXpdPmM4", "说明栏", "吉他翻弹，TAB 和和弦见说明栏的 mymusic5，优惠条件以平台为准。"],
+  ["Stevie Wonder", "Isn’t She Lovely", "hVK2u8cFT74", "说明栏", "Six String Fingerpicking · 独奏指弹，完整课程和 TAB 另有入口。"],
+  ["Stevie Wonder", "Superstition", "eq3PKxM2_1Y", "视频谱", "标准调弦的 Funk 吉他改编，说明栏提到和弦指法谱。"],
+  ["John Mayer", "Slow Dancing in a Burning Room", "X7cN_URlg9I", "说明栏", "Mr. Tabs · 现场版全曲，说明栏有 Printable Tab。两段独奏分别从 3:27、4:38 开始。"],
+  ["John Mayer", "Slow Dancing in a Burning Room", "HVdQTtLXc9Q", "标注免费", "Guitar solos tabs · 仅独奏段，作者注明免费 TAB。"],
+  ["John Mayer", "Slow Dancing in a Burning Room", "RLH0FTBRuyo", "视频谱", "Nikola Gugoski · 洛杉矶现场前奏，适合单独练起句。"],
+  ["John Mayer", "Slow Dancing in a Burning Room", "y8HExQ-jYW8", "说明栏", "Your Guitar Workshop · 洛杉矶现场主歌前的过渡段，Patreon PDF。"],
+  ["John Mayer", "Slow Dancing in a Burning Room", "UmN7Iz4FsYc", "说明栏", "Your Guitar Workshop · 洛杉矶现场第一段独奏，Patreon 取谱。"],
+  ["John Mayer", "Slow Dancing in a Burning Room", "KMa-_IXKXfs", "说明栏", "Zartimus · Hotel Café 木吉他现场版，作者用 Guitar Pro 整理，说明栏有谱。"],
+  ["John Mayer", "Neon", "Y1OQgMfQp48", "视频谱", "Where the Light Is 木吉他全曲，含爵士前奏和间奏。"],
+  ["The Beatles", "Blackbird", "7eT9yho03Ho", "说明栏", "指弹教学，说明栏提供 TAB、和弦与歌词谱入口。"],
+  ["The Beatles", "Something", "nO3I2RgK59w", "说明栏", "全曲分段讲解，含独奏和部分贝斯、风琴的吉他改编，附 TAB 和和弦谱入口。"],
+  ["The Beatles", "Something", "BATmKMEsTfQ", "视频谱", "Nikola Gugoski · 跟着画面逐段练习。"],
+  ["The Beatles", "Here Comes the Sun", "smFP6166uD0", "视频谱", "Nikola Gugoski · 屏幕同步 TAB。"],
+  ["The Beatles", "While My Guitar Gently Weeps", "qyuinXSA020", "说明栏", "Nikola Gugoski · 有可打印谱，2:27 进入第一段独奏。"],
+  ["Jimi Hendrix", "Little Wing", "sB7ROyKBNRw", "说明栏", "全曲逐音课，说明列出 PDF，另有原录音降半音和标准调弦两种视频谱。"],
+  ["Jimi Hendrix", "Little Wing", "ejqPg_i-r9o", "说明栏", "Mr. Tabs · Hendrix 版本的翻弹，附 Printable Tab 入口。"],
+  ["Jimi Hendrix", "Little Wing", "EphR_wxOJB0", "说明栏", "标准调弦改编，说明栏明确列出 PDF、伴奏和 Guitar Pro 文件。"],
+  ["Jimi Hendrix", "Little Wing", "sguVFAUy4MU", "视频谱", "Nikola Gugoski · 依据 Pilky27 翻弹整理。标准调弦，比原录音高半音。"],
+  ["Jimi Hendrix", "The Wind Cries Mary", "KmZN9QFJu5M", "说明栏", "Daniele Tornaghi · 教学说明栏列有 TAB 入口。"],
+  ["Jimi Hendrix", "The Wind Cries Mary", "AKj9pzAjxts", "视频谱", "Nikola Gugoski · 分段教学与画面谱。"],
+  ["Jimi Hendrix", "Bold as Love", "PvkQ6bF4nCw", "说明栏", "吉他翻弹教学，说明栏列有 PDF TAB。"],
+  ["Jimi Hendrix", "Bold as Love", "4B3jflo7Wnw", "视频谱", "Nikola Gugoski · 改用标准调弦，比原录音高半音。"],
+  ["The Beatles", "Here Comes the Sun", "Y3RXr4IcVTo", "说明栏", "GuitarZero2Hero Express · 全曲示范，另有 TAB 与和弦谱，注明会员折扣。"],
+  ["The Beatles", "Here Comes the Sun", "MR85mz_-_y0", "视频谱", "GuitarZero2Hero · 分解教学，涵盖乐句与和弦。"]
+];
+
 /* The coach: today's six steps, the player, the tuner's page, and your own songs. */
 (function () {
 'use strict';
@@ -2129,7 +2202,7 @@ const tuner = new RC.Tuner(P, $('pegs'));
 /* run: a session in progress; piece: what is on the neck; wait: the card or question being shown; seen: bars looked at while playing from memory */
 let run = null, piece = null, wait = null, hearing = '', back = 'home', dirty = true, busyTill = 0, lock = null; const seen = new Set();
 
-function show(page) { for (const id of ['home', 'play', 'tuner', 'riffs', 'heard']) $(id).hidden = id !== page; scrollTo(0, 0); }
+function show(page) { if (page !== 'riffs') $('original').pause(); for (const id of ['home', 'play', 'tuner', 'riffs', 'heard']) $(id).hidden = id !== page; scrollTo(0, 0); }
 const paint = style => { document.body.dataset.style = style; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = getComputedStyle(document.body).getPropertyValue('--body').trim(); };
 async function awake(on) { try { if (on && navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); else if (!on && lock) { await lock.release(); lock = null; } } catch (e) { lock = null; } }
 const seg = (box, val, set) => { [...box.querySelectorAll('button')].forEach(b => { const on = +b.value === val; b.setAttribute('aria-checked', on); b.onclick = () => set(+b.value); }); };
@@ -2397,6 +2470,113 @@ function trend(D, tell) {
 }
 /* one weak move on its own, round and round */
 function drill(m) { back = 'heard'; run = null; P.unlock(); awake(true); const p = RC.pieces[m.id]; piece = p; uncard(); put({ id: m.id, piece: RC.drill(p, m.key), a: 0, b: 0, bpm: Math.max(30, Math.round(RC.workBpm(p, st) * .85)), loops: 0, guide: true, band: false, title: m.name }); $('pSet').textContent = m.name; }
+/* A local listening reference. Only the media element holds the file URL. */
+const refAudio = $('original');
+let startAt = 0, endAt = null, audioFrame = 0;
+const stamp = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
+function marks(a, b) {
+  startAt = a; endAt = b;
+  $('markA').textContent = a ? 'A ' + stamp(a) : 'Set start';
+  $('markB').textContent = b ? 'B ' + stamp(b) : 'Set end';
+  $('clearAB').disabled = !a && !b;
+}
+function followAudio() {
+  cancelAnimationFrame(audioFrame);
+  if (refAudio.paused || !endAt) return;
+  if (refAudio.currentTime >= endAt || refAudio.currentTime < startAt - .02) refAudio.currentTime = startAt;
+  audioFrame = requestAnimationFrame(followAudio);
+}
+refAudio.onplay = followAudio;
+refAudio.onended = () => {
+  if (endAt && $('reference').open && !$('riffs').hidden) {
+    refAudio.currentTime = startAt;
+    refAudio.play().catch(() => {});
+  }
+};
+$('reference').ontoggle = () => { if (!$('reference').open) refAudio.pause(); };
+$('recording').onchange = ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  refAudio.pause(); marks(0, null);
+  if (refAudio.src) URL.revokeObjectURL(refAudio.src);
+  $('excerpt').hidden = true;
+  $('audioName').textContent = f.name;
+  refAudio.src = URL.createObjectURL(f);
+  ev.target.value = '';
+};
+refAudio.onloadedmetadata = () => { $('excerpt').hidden = false; refAudio.playbackRate = +$('rate').value; };
+refAudio.onerror = () => { $('excerpt').hidden = true; $('audioName').textContent = 'Cannot play this file. Try MP3 or WAV.'; };
+$('rate').onchange = () => { refAudio.playbackRate = +$('rate').value; };
+$('markA').onclick = () => marks(refAudio.currentTime, null);
+$('markB').onclick = () => {
+  if (refAudio.currentTime <= startAt + .2) { $('markB').textContent = 'Seek later'; return; }
+  marks(startAt, refAudio.currentTime); refAudio.currentTime = startAt; followAudio();
+};
+$('clearAB').onclick = () => marks(0, null);
+$('add').addEventListener('reset', () => { refAudio.pause(); refAudio.playbackRate = 1; $('reference').open = false; });
+const jazz = slug => 'https://www.jazzguitar.be/blog/' + slug + '/';
+const sheet = slug => 'https://www.sheetmusicplus.com/en/product/' + slug + '.html';
+const book = slug => 'https://www.halleonard.com/product/' + slug;
+const standards = ['Hal Leonard · chord-melody TAB', book('198594/first-50-jazz-standards-you-should-play-on-guitar')];
+const wonder = ['Hal Leonard · chords only', book('120862/stevie-wonder-guitar-chord-songbook')];
+const editions = [
+  ['The Girl from Ipanema', 'Getz/Gilberto · Compare João’s accompaniment in D♭ with our F study. Listen for the space between bass and chords.',
+    ['Getz/Gilberto · rhythm TAB', jazz('the-girl-from-ipanema-chords')],
+    ['Hal Leonard · Latin play-along', book('700939/latin')],
+    ['Philip Jackson · melody & diagrams', sheet('the-girl-from-ipanema-garota-de-ipanema-21391259')],
+    ['Jobim · easy TAB', book('702236/best-of-antonio-carlos-jobim')], standards],
+  ['Fly Me to the Moon', 'Sinatra & Basie · Listen for the swing pulse. The built-in bossa study has a different accompaniment.',
+    ['Jazz Guitar · Sinatra chord lesson', jazz('fly-me-to-the-moon-chords')],
+    ['Hamed Salehpour · solo fingerstyle', sheet('fly-me-to-the-moon-23174697')], standards],
+  ['Isn’t She Lovely', 'Stevie Wonder · Songs in the Key of Life. Start with the shuffle lesson. The solo versions reinterpret the vocal line.',
+    ['Guitar Social Club · shuffle & chords', 'https://guitarsocialclub.com/en/blog/songs/isnt-she-lovely-guitar/'], wonder,
+    ['Six String Fingerpicking · solo TAB', 'https://sixstringfingerpicking.com/songs/isnt-she-lovely-guitar-lesson/'],
+    ['R. Salvario · solo TAB', sheet('isn-t-she-lovely-23182557')],
+    ['Miller & Quayle cover · advanced TAB', sheet('isn-t-she-lovely-22425874')]],
+  ['Superstition', 'Stevie Wonder · Compare how each guitarist adapts the keyboard groove.',
+    ['JustinGuitar · guitar lesson', 'https://www.justinguitar.com/songs/stevie-wonder-superstition-chords-tabs-guitar-lesson-sg-065'],
+    ['Paolo Sereno · acoustic TAB', sheet('superstition-20267741')], wonder],
+  ['Sir Duke', 'Stevie Wonder · Separate the guitar part from the bass when comparing attacks.',
+    ['Jorge Juárez · guitar TAB', sheet('sir-duke-21666542')], ['Hal Leonard · bass TAB', sheet('sir-duke-19481953')], wonder],
+  ['Higher Ground', 'Stevie Wonder · Compare the solo arrangement with the full band.',
+    ['Kent Nishimura · solo guitar', sheet('higher-ground-arr-kent-nishimura-22117472')], wonder],
+  ['Just the Two of Us', 'Grover Washington Jr. & Bill Withers · Focus on accompaniment under the vocal.',
+    ['PianoSheetNow · guitar TAB', sheet('just-the-two-of-us-20198166')]],
+  ['Autumn Leaves', 'Jazz standard · Match the key of your recording before playing along.',
+    ['Jazz Guitar · accompaniment', jazz('autumn-leaves-easy-jazz-guitar-chords')],
+    ['Jazz Guitar · melody TAB', jazz('autumn-leaves-melody-guitar')], standards],
+  ['Blue Bossa', 'Kenny Dorham · This lesson focuses on melody and improvisation.',
+    ['Jazz Guitar · video & TAB', jazz('blue-bossa')]],
+  ['Satin Doll', 'Jazz standard · Use this solo version to compare voicings.', standards]
+];
+const artists = new Map();
+const videos = new Map();
+for (const [artist, title, id, access, version] of RC.lessons) {
+  const url = id.startsWith('BV') ? 'https://www.bilibili.com/video/' + id + '/' : 'https://www.youtube.com/watch?v=' + id;
+  artists.set(title, artist);
+  if (!videos.has(title)) videos.set(title, []);
+  videos.get(title).push(['▶ ' + access + ' · ' + version, url]);
+}
+for (const [name, links] of videos) {
+  const entry = editions.find(e => e[0] === name);
+  if (entry) entry.splice(2, 0, ...links);
+  else editions.push([name, '', ...links]);
+}
+editions.find(e => e[0] === 'Blackbird').push(['GuitarZero2Hero · lesson', 'https://www.guitarzero2hero.com/songs/blackbird-the-beatles-guitar-lesson']);
+const groups = new Map();
+for (const name of [...videos.keys(), ...editions.map(e => e[0]).filter(n => !videos.has(n))]) {
+  const artist = artists.get(name) || 'More studies';
+  if (!groups.has(artist)) groups.set(artist, h('optgroup', { label: artist }));
+  groups.get(artist).append(h('option', { value: editions.findIndex(e => e[0] === name) }, name === 'Gravity' ? 'Gravity · Live in LA' : name));
+}
+$('edition').replaceChildren(...groups.values());
+function showEdition() {
+  const [, note, ...links] = editions[$('edition').value];
+  $('sources').replaceChildren(...(note ? [h('p', {}, note)] : []), ...links.map(([label, href]) =>
+    h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, label + ' ↗')));
+}
+$('edition').onchange = showEdition;
+$('add').addEventListener('reset', () => { $('editions').open = false; setTimeout(showEdition, 0); });
+showEdition();
 let info = null;
 const say = (t, bad) => { $('msg').textContent = t; $('msg').classList.toggle('bad', !!bad); };
 $('file').onchange = async ev => {
@@ -2410,6 +2590,7 @@ $('add').onsubmit = ev => {
   ev.preventDefault(); let p; try {
     if (info) { const a = Math.max(1, +$('from').value || 1), b = Math.min(info.bars, Math.max(a, +$('to').value || a)); p = RC.fromScore(info, +$('track').value, a - 1, b - 1, $('name').value.trim()); } else p = RC.fromText($('text').value, $('name').value.trim(), Math.max(40, Math.min(200, +$('bpmIn').value || 80)));
   } catch (e) { return say(e.message, true); }
+  RC.setFeel(p, $('feel').value);
   $('add').reset(); $('more').hidden = true; info = null; say(''); riffs(); keepSong(p);
 };
 /* a new song goes straight into the daily practice, and opens. The same song again: the new version replaces the old, and what you know of it stays */

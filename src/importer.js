@@ -68,12 +68,16 @@ RC.readScore = function (bytes, at) {
   return { score, tracks, title: [score.title, score.artist].filter(Boolean).join(', '), bars: score.masterBars.length };
 };
 RC.firstBar = (score, track) => { const b = score.tracks[track].staves[0].bars, i = b.findIndex(x => x.voices.some(v => v.beats.some(q => q.notes.length))); return Math.max(0, i); };
+RC.setFeel = (p, feel) => {
+  if (feel === 'straight') p.swing = null;
+  if (feel === '8' || feel === '16') p.swing = [feel === '8' ? 2 : 1, 2 / 3];
+};
 const LOUD = [.3, .38, .46, .54, .64, .74, .86, .96];      /* ppp to fff */
 RC.fromScore = function (info, track, from, to, title) {
   const { score } = info, staff = score.tracks[track].staves[0], tun = [...staff.stringTuning.tunings].reverse(), bars = [];
   const diff = tun.map((m, i) => m - STD[i]), base = [...diff].sort((a, b) => a - b)[2], alt = diff.map(d => d - base), cap = staff.capo || 0;
   const mb0 = score.masterBars[from], den = mb0.timeSignatureDenominator, spb = den === 8 && mb0.timeSignatureNumerator % 3 === 0 ? 6 : 16 / den; let tempo = score.tempo;
-  score.masterBars.slice(0, to + 1).forEach(m => { const a = m.tempoAutomations || []; if (a.length) tempo = a[a.length - 1].value; });
+  score.masterBars.slice(0, from + 1).forEach(m => { const a = m.tempoAutomations || []; if (a.length) tempo = a[a.length - 1].value; });
   const open = {};
   for (let i = from; i <= to; i++) {
     const mb = score.masterBars[i], bar = { len: mb.timeSignatureNumerator * 16 / mb.timeSignatureDenominator, ev: [], chords: [], harm: [] }, at = new Map();
@@ -92,7 +96,7 @@ RC.fromScore = function (info, track, from, to, title) {
   }
   /* how hard each note is played, if the file says so; most files say the same for all of them, and then the beat decides */
   const all = bars.flatMap(b => b.ev), says = new Set(all.map(e => e.how)).size > 1; for (const e of all) { if (says && LOUD[e.how] !== undefined) e.v = Math.max(.3, Math.min(1, LOUD[e.how] + .16 * (e.mark || 0))); delete e.how; }
-  const swing = { 1: [1, .64], 2: [2, .64] }[mb0.tripletFeel] || null;
+  const swing = { 1: [1, 2/3], 2: [2, 2/3], 3: [1, .75], 4: [2, .75], 5: [1, .25], 6: [2, .25] }[mb0.tripletFeel] || null;
   return finish(title || info.title, bars, tempo / (spb === 6 ? 1.5 : den === 8 ? .5 : 1), { spb, swing, alt: alt.some(Boolean) ? alt : undefined, band: spb === 4 ? 'beat' : null });
 };
 
