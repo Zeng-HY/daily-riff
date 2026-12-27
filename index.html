@@ -264,7 +264,7 @@ svg { display: block; } .ico svg { width: 28px; height: 28px; fill: none; stroke
 #studio .privateEntry .pri{min-height:44px;font-size:17px;padding:0 22px}
 </style>
 </head>
-<body data-bytes="141373" data-course="592f402561c3fad891334e27.bin" data-style="hendrix" data-sound="sound-9d5efaa75a.bin" data-book="book-c6d338683a.bin">
+<body data-bytes="141635" data-course="8507a0eeb374c54d63241659.bin" data-style="hendrix" data-sound="sound-9d5efaa75a.bin" data-book="book-c6d338683a.bin">
 
 <main id="home" hidden>
   <header class="top">
@@ -3385,7 +3385,8 @@ function draw(t){
  if(w<2||h<2)return
  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=w*dpr;canvas.height=h*dpr}
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h)
- const scale=(h-72)/5,px=Math.max(135,Math.min(280,(w-66)/(B-A))),left=Math.max(A,t-(w-70)*.24/px),X=u=>38+(u-left)*px
+ const marked=source.ornaments?.some(m=>m.t>=A&&m.t<B)
+ const scale=(h-(marked?88:72))/5,px=Math.max(135,Math.min(280,(w-66)/(B-A))),left=Math.max(A,t-(w-70)*.24/px),X=u=>38+(u-left)*px
  view={px,left};ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='600 13px Jost, sans-serif'
  for(let j=0;j<6;j++){
   const y=34+j*scale;ctx.fillStyle='#5f4635';ctx.fillText(note(source.tuning[5-j]),13,y);ctx.fillStyle='#947f69';ctx.fillRect(25,y,w-25,.55+.13*j)
@@ -3416,6 +3417,19 @@ function draw(t){
   const width=f>=10?20:14
   ctx.fillStyle=on?'#8c2534':'#f4ead3';ctx.fillRect(x-width/2,y-10,width,20)
   ctx.fillStyle=on?'#fff4de':f<0?'#a63826':'#2a1b14';ctx.fillText(f<0?'×':f,x,y)
+ }
+ if(marked){
+  ctx.font='bold 13px system-ui';ctx.fillStyle='#8c2534'
+  for(const m of source.ornaments){
+   if(m.t<A||m.t>=B||X(m.t)<22)continue
+   const x=X(m.t)
+   ctx.fillText(m.text==='拍一下'?'拍':m.text,x+(m.bend?13:0),h-32)
+   if(m.bend){
+    const y=34+(m.string-1)*scale
+    ctx.strokeStyle='#8c2534';ctx.lineWidth=2;ctx.beginPath()
+    ctx.moveTo(x+7,y);ctx.lineTo(X(m.t+.13),y-11);ctx.lineTo(X(m.t+.17),y-11);ctx.lineTo(X(m.t+.23),y);ctx.stroke()
+   }
+  }
  }
  ctx.restore()
 }
@@ -3473,7 +3487,7 @@ async function practice(u){
  stop();const token=version;active=u;source=tracks[u.code];A=Math.max(0,u.start);B=Math.min(u.end,source.end-source.start)
  which=source.clips?1:0;R.app.awake(true);holdIndex=-2
  root.innerHTML='<div class="room"><div class="row roomhead">'+button('‹ 返回','back','line')+'<div><small>'+esc(kind[u.kind]+' · '+scope(u))+'</small><h2>'+esc(label(u))+'</h2></div><div id="modes">'+['听拍','节奏','练句','自测'].map((s,i)=>chip(s,i===0,'mode:'+[0,3,1,2][i])).join('')+'</div></div>'+
- '<small role="status" id="net"></small><p id="cue" role="status">正在准备谱面…</p><div class="paper board"><div class="row setup"><b>'+esc(source.tuning.map(note).join('  '))+(source.capo?'　夹 '+source.capo+' 品':'')+'</b><small>1 食　2 中　3 无　4 小　T 拇　○ 空　× 不弹</small>'+button('练卡点','fix','quiet','id="fixBar"')+button('回到整段','restore','quiet','id="restore" hidden')+button('背弹','hide','quiet','id="hideTab"')+'</div>'+
+ '<small role="status" id="net"></small><p id="cue" role="status">正在准备谱面…</p><div class="paper board"><div class="row setup"><b>'+esc(source.tuning.map(note).join('  '))+(source.capo?'　夹 '+source.capo+' 品':'')+'</b><small>1 食　2 中　3 无　4 小　T 拇　○ 空　指法图 × 不弹　谱中竖排 × 同拍一次</small>'+button('练卡点','fix','quiet','id="fixBar"')+button('回到整段','restore','quiet','id="restore" hidden')+button('背弹','hide','quiet','id="hideTab"')+'</div>'+
  '<div id="notation"><div id="changes"></div><canvas id="scoreCanvas" aria-label="可点击定位的六线谱"></canvas></div><div id="blind" hidden><b id="blindText"></b></div>'+
  '<div class="row seek"><input type="range" step=".005" aria-label="片段进度" min="'+A+'" max="'+B+'" value="'+A+'" id="scrubber"><span id="timer"></span></div></div>'+
  '<div class="row tools">'+button('▶ 播放','play','pri','id="listenBtn" disabled')+button('循环','loop','chip','id="loopStudy"')+
