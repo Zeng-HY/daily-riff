@@ -53,13 +53,15 @@ It knows which note should come and checks whether that one sounded, so it hears
 
 ## Songs of your own
 
-“All riffs” takes a Guitar Pro or MusicXML file, a pasted text tab, or a song link. The song goes straight into the daily practice, a few bars a day.
+“All riffs” takes a Guitar Pro or MusicXML file, a pasted text tab, a song link, or a song number. The song goes straight into the daily practice, a few bars a day.
 
 In **All riffs**, open **Find a tab by recording** to compare rhythm lessons, solo arrangements and chord books. Links lead to external editions. They do not load a score into Daily Riff. For listening practice, **Loop your own recording** accepts a local audio file. Move to the start, tap Set start, then tap Set end at the end of the phrase. The audio is not saved with progress or uploaded. The loop runs in the foreground independently of tab playback.
 
 For imported files, the selected first bar sets one tempo and rhythmic feel for the excerpt. Choose a shorter excerpt around a tempo change. Keep explicit triplets as written. Swing overrides are for evenly spaced notes.
 
 A **song link** carries a whole song behind the `#` of the address, a part that browsers do not send to any server. `node tools/link.cjs song.json` makes one; `RC.fromLink` in `src/importer.js` says what goes into the file.
+
+A **song number** opens songs on every device at once. They travel with the page in `src/book.bin`, locked with twelve digits (AES-256-GCM, the key takes 600,000 rounds): type them under “All riffs”, or open the page with `#` and the digits at the end. Songs added later turn up by themselves. `node tools/book.cjs new add song.json` starts a book and prints its number, `node tools/book.cjs <digits> add song.json` adds to it; then build and publish. The number is stored nowhere in this project.
 
 ## Files
 
@@ -72,7 +74,8 @@ A **song link** carries a whole song behind the `#` of the address, a part that 
 | `src/score.js` | what the listening adds up to: clean passes, broken bars, weak moves and when they come back |
 | `src/take.js` | records one take, plays it back, keeps nothing |
 | `src/neck.js`, `src/tab.js` | the two drawings |
-| `src/importer.js`, `tools/link.cjs` | pasted tab, Guitar Pro, MusicXML, song links |
+| `src/importer.js`, `tools/link.cjs`, `tools/book.cjs` | pasted tab, Guitar Pro, MusicXML, song links, songs behind a number |
+| `src/lessons.js` | the list of lessons behind “Find a tab by recording” |
 | `src/app.js` | home, player, questions, tuner page, own songs, progress |
 | `serve.py` | home server: hands out `dist/` only, keeps `progress.json` |
 
@@ -82,7 +85,7 @@ Publish: build, commit and push `main`, then hand `dist/` to the web page (Git B
 
 Checks, a few minutes in all:
 
-- `node test/<name>.cjs`: `check_riffs` (can a hand play it?), `mutate` (would that check notice?), `plan` (months of simulated days), `score`, `tuner`, `link`, `import` (writes the `sample.gp` that `flow.py` and `online.py` open)
+- `node test/<name>.cjs`: `check_riffs` (can a hand play it?), `mutate` (would that check notice?), `plan` (months of simulated days), `score`, `tuner`, `link`, `book`, `import` (writes the `sample.gp` that `flow.py` and `online.py` open)
 - in a browser: `python test/flow.py` clicks through everything; `test/listen.py` has a made-up player with a guitar of its own (`test/robot.js`) play into the microphone; `test/sound.py` measures every exercise; `test/tabs.py` looks for numbers that touch, at every size; `test/shots.py wide=1180x746 tall=820x1106 phone=390x844` takes pictures; `test/server.py`, `test/online.py`
 - `test/ear.py`: every exercise through the listener, faster than life. It wants the whole machine, so do not run it next to the others
 

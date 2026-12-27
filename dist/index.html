@@ -150,7 +150,7 @@ svg { display: block; } .ico svg { width: 28px; height: 28px; fill: none; stroke
 @media (prefers-reduced-motion: reduce) { *, body { animation: none !important; transition: none !important; } }
 </style>
 </head>
-<body data-style="hendrix" data-sound="sound-b2921dd5b6.bin">
+<body data-style="hendrix" data-sound="sound-b2921dd5b6.bin" data-book="book-24c2c38390.bin">
 
 <main id="home" hidden>
   <header class="top">
@@ -229,7 +229,7 @@ svg { display: block; } .ico svg { width: 28px; height: 28px; fill: none; stroke
         </div>
       </details>
       <label class="pick">Choose a tab file<input type="file" id="file"></label>
-      <textarea id="text" rows="5" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Paste a text tab or a song link" placeholder="or paste a text tab or a song link here"></textarea>
+      <textarea id="text" rows="5" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Paste a text tab or a song link, or type a song number" placeholder="or put a text tab, a song link or a song number here"></textarea>
       <p class="tip">Guitar Pro and MusicXML use written timing at one practice tempo. Text spacing only approximates rhythm.</p>
       <div id="more" hidden>
         <label>Name<input type="text" id="name" maxlength="60"></label>
@@ -1862,7 +1862,7 @@ class Tab {
 RC.Tab = Tab;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-/* Bring your own riff: pasted text tab, a Guitar Pro / MusicXML file read by alphaTab, or a song that sits in a link. */
+/* Bring your own riff: pasted text tab, a Guitar Pro / MusicXML file read by alphaTab, a song that sits in a link, or songs that a number opens. */
 (function (root) {
 'use strict';
 const RC = root.RC, STD = [40, 45, 50, 55, 59, 64];
@@ -1988,6 +1988,10 @@ const inflate = RC.inflate = function (src, most) {
 };
 RC.fromLink = function (s) {
   const m = LINK.exec(s); let o; try { o = JSON.parse(new TextDecoder().decode(inflate(Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), 2e5))); } catch (e) { throw new Error(BROKEN); }
+  return fromSong(o);
+};
+/* whatever it came in, nothing in it is trusted: only known words, numbers in range, and text that is shown as text */
+function fromSong(o) {
   const text = (x, n) => typeof x === 'string' ? x.trim().slice(0, n) : '', one = (x, all, or) => all.includes(x) ? x : or, num = x => Math.max(30, Math.min(220, Math.round(+x) || 0)), title = text(o && o.title, 60), id = [...title.toLowerCase()].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 2147483647, 7).toString(36);      /* the same title is the same song: opened again, the link brings it up to date */
   if (!title || !Array.isArray(o.bars) || !o.bars.length || o.bars.length > 64) throw new Error(BROKEN); const speeds = Array.isArray(o.bpm) ? o.bpm.map(num).sort((a, b) => a - b) : [50, 80];
   const bars = o.bars.map((b, i) => { try {
@@ -1996,6 +2000,17 @@ RC.fromLink = function (s) {
   } catch (e) { throw new Error(`Bar ${i + 1} in this link makes no sense.`); } });
   if (!bars.some(b => b.ev.length)) throw new Error('There are no notes in this link.'); let key = text(o.key, 3); try { if (key) RC.chord(key); } catch (e) { key = ''; }
   return Object.assign({ id: 'own-' + id, kind: 'own', style: one(o.style, ['hendrix', 'city', 'jazz', 'bossa', 'blues', 'funk'], 'own'), band: one(o.band, ['castles', 'rock', 'city', 'jazz', 'funk', 'bossa', 'beat'], 'beat'), tone: one(o.tone, ['edge', 'fuzz', 'city', 'jazz', 'funk'], 'edge'), title, bpm: [speeds[0], speeds[speeds.length - 1]], spb: 4, hand: one(o.hand, [8, 16], 0), hard: 0, why: text(o.why, 200), notes: (Array.isArray(o.notes) ? o.notes : []).slice(0, 4).map(n => text(n, 200)), bars }, key ? { key } : {});
+}
+
+/* ---- a songbook: songs that come with the page but are locked, for one player. Twelve digits open them on any device.
+   The file, made by tools/book.cjs: 16 bytes of salt, 12 bytes that are never used twice, then a list of songs like the one above, AES-256-GCM ---- */
+RC.BOOK = 6e5;                                               /* rounds from the digits to the key: a moment for the one who knows them, years for the one who guesses */
+RC.bookNumber = s => { const m = /^(?:\S*#)?\s*(\d(?:[ -]?\d){11})$/.exec(String(s).trim()); return m ? m[1].replace(/\D/g, '') : ''; };
+RC.openBook = async function (file, number) {
+  const C = root.crypto && root.crypto.subtle, b = new Uint8Array(file); if (!C) throw new Error('Song numbers work only on the web address that starts with https.');
+  const raw = await C.importKey('raw', new TextEncoder().encode(number), 'PBKDF2', false, ['deriveKey']), key = await C.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b.slice(0, 16), iterations: RC.BOOK }, raw, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  let text; try { text = await C.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28) }, key, b.slice(28)); } catch (e) { throw new Error('Nothing opens with that number. Check the twelve digits.'); }
+  return JSON.parse(new TextDecoder().decode(text)).map(fromSong);
 };
 if (typeof module !== 'undefined') module.exports = RC;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
@@ -2585,7 +2600,7 @@ $('file').onchange = async ev => {
   catch (e) { say(e.message, true); } ev.target.value = '';
 };
 function span() { const a = RC.firstBar(info.score, +$('track').value); $('from').max = $('to').max = info.bars; $('from').value = a + 1; $('to').value = Math.min(info.bars, a + 8); $('spanBox').hidden = false; }
-$('text').oninput = () => { info = null; const t = $('text').value; if (RC.isLink(t)) { if (gift(t)) $('add').reset(); return; } const on = !!t.trim(); $('more').hidden = !on; $('trackBox').hidden = $('spanBox').hidden = true; $('bpmBox').hidden = false; say(''); };
+$('text').oninput = () => { info = null; const t = $('text').value; if (RC.isLink(t)) { if (gift(t)) $('add').reset(); return; } if (RC.bookNumber(t)) return songs(RC.bookNumber(t), true); const on = !!t.trim() && !/^[\d\s-]+$/.test(t); $('more').hidden = !on; $('trackBox').hidden = $('spanBox').hidden = true; $('bpmBox').hidden = false; say(''); };
 $('add').onsubmit = ev => {
   ev.preventDefault(); let p; try {
     if (info) { const a = Math.max(1, +$('from').value || 1), b = Math.min(info.bars, Math.max(a, +$('to').value || a)); p = RC.fromScore(info, +$('track').value, a - 1, b - 1, $('name').value.trim()); } else p = RC.fromText($('text').value, $('name').value.trim(), Math.max(40, Math.min(200, +$('bpmIn').value || 80)));
@@ -2597,8 +2612,20 @@ $('add').onsubmit = ev => {
 function keepSong(p) { const i = st.mine.findIndex(m => m.id === p.id); if (i < 0) st.mine.push(p); else st.mine[i] = p; RC.pieces[p.id] = RC.compile(p); if (i < 0 || !RC.hand(st).includes(p.id)) RC.choose(st, p.id); save(); free(p.id); }
 /* a song that came in a link: opened, or pasted into the box */
 function gift(link) { try { const p = RC.fromLink(link); say(''); keepSong(p); return true; } catch (e) { riffs(); say(e.message, true); return false; } }
-function opened() { if (!RC.isLink(location.hash)) return false; const link = location.hash; history.replaceState(null, '', location.pathname + location.search); if (run) { quit(); run = null; } untune(); gift(link); return true; }
-addEventListener('hashchange', opened);
+function opened() { const link = location.hash, number = RC.bookNumber(link); if (number) { songs(number); return false; } if (!RC.isLink(link)) return false; history.replaceState(null, '', location.pathname + location.search); drop(); gift(link); return true; }
+const drop = () => { if (run || piece) quit(); run = piece = null; ear.stop(); untune(); };
+addEventListener('hashchange', () => { if (!opened() && RC.bookNumber(location.hash)) { drop(); home(); } });
+/* a number opens the songs that are kept for it, on any device. Later ones turn up by themselves; what the player has removed stays away, until the number is typed again */
+async function songs(number, typed) {
+  const file = document.body.dataset.book, B = st.book, had = B && B.number === number ? B.had : []; if (had.length) carry(number); if (had.length && B.file === file && !typed) return; let all;
+  try { if (!file) throw new Error('There are no songs behind numbers here.'); const r = await fetch(file).catch(() => null); if (!r || !r.ok) throw new Error('No connection. Try again when you are online.'); all = await RC.openBook(await r.arrayBuffer(), number); }
+  catch (e) { if (typed || !had.length) { if ($('play').hidden) riffs(); say(e.message, true); } return; }
+  const mine = new Set(st.mine.map(m => m.id)), some = all.filter(p => typed || mine.has(p.id) || !had.includes(p.id)); for (const p of some) { const i = st.mine.findIndex(m => m.id === p.id); if (i < 0) st.mine.push(p); else st.mine[i] = p; RC.pieces[p.id] = RC.compile(p); }
+  st.book = { number, file, had: all.map(p => p.id) }; if (typed) $('add').reset(); say(''); carry(number);
+  if (some.length && (typed || !had.length) && !($('home').hidden && $('riffs').hidden)) { RC.choose(st, some[0].id); save(); free(some[0].id); } else { save(); if (!$('home').hidden) home(); else if (!$('riffs').hidden) riffs(); }
+}
+/* the number stays in the address: that way a bookmark has it, and so has an icon on the home screen, which starts with an empty memory of its own. With a manifest the icon would open the plain page */
+function carry(number) { if (location.hash !== '#' + number) history.replaceState(null, '', '#' + number); const m = document.querySelector('link[rel=manifest]'); if (m) m.remove(); }
 
 /* ---------- buttons ---------- */
 $('toRiffs').onclick = riffs; $('toTune').onclick = () => { awake(true); tune(() => { awake(false); home(); }); }; $('tuned').onclick = tuned; $('fromTuner').onclick = leave; $('fromRiffs').onclick = $('fromHeard').onclick = home; $('toHeard').onclick = progress; $('close').onclick = leave; $('pp').onclick = toggle; $('slower').onclick = () => speed(-2); $('faster').onclick = () => speed(2);
@@ -2619,7 +2646,7 @@ document.fonts && document.fonts.load('20px Accidentals', '♭').catch(() => {})
 document.fonts && document.fonts.ready.then(() => { map.board = neck.board = null; if (!$('home').hidden) drawMap(); dirty = true; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 RC.app = { P, take, ear, tuner, get score() { return score; }, get st() { return st; }, home, free, begin, step, next, goBack, jump, answer, state: () => ({ run, wait, on: P.on, piece: piece && piece.id, seen: [...seen], hearing }) };
-if (!opened()) home(); pull(); requestAnimationFrame(frame);
+if (!opened()) { home(); if (st.book && !RC.bookNumber(location.hash)) songs(st.book.number); } pull(); requestAnimationFrame(frame);
 })();
 </script>
 </body>

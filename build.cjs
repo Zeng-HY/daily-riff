@@ -4,14 +4,15 @@ fs.mkdirSync(path.join(D, 'vendor'), { recursive: true });
 const font = f => fs.readFileSync(path.join(__dirname, 'vendor', f)).toString('base64');
 const css = `@font-face{font-family:Jost;font-weight:400 700;font-display:swap;src:url(data:font/woff2;base64,${font('jost-latin.woff2')}) format("woff2")}\n@font-face{font-family:Accidentals;src:url(data:font/woff2;base64,${font('accidentals.woff2')}) format("woff2")}\n` + R('src/style.css');
 const hash = x => crypto.createHash('sha256').update(x).digest('hex').slice(0, 10), pack = fs.readFileSync(path.join(__dirname, 'src/sound.bin')), sound = `sound-${hash(pack)}.bin`;
-for (const f of fs.readdirSync(D)) if (/^sound-.*\.bin$/.test(f) && f !== sound) fs.unlinkSync(path.join(D, f)); fs.writeFileSync(path.join(D, sound), pack);
+const locked = path.join(__dirname, 'src/book.bin'), songs = fs.existsSync(locked) ? fs.readFileSync(locked) : null, book = songs ? `book-${hash(songs)}.bin` : '';      /* a player's own songs, locked: tools/book.cjs */
+for (const f of fs.readdirSync(D)) if (/^(sound|book)-.*\.bin$/.test(f) && f !== sound && f !== book) fs.unlinkSync(path.join(D, f)); fs.writeFileSync(path.join(D, sound), pack); if (songs) fs.writeFileSync(path.join(D, book), songs);
 const js = ['riffs', 'sound', 'score', 'ear-model', 'ear', 'neck', 'tab', 'importer', 'take', 'tuner', 'lessons', 'app'].map(f => R(`src/${f}.js`)).join('\n'); if (/<\/script/i.test(js)) throw new Error('script would end early');
-const html = R('src/index.html').replace('/*SOUND*/', sound).replace('/*STYLE*/', () => css).replace('/*SCRIPT*/', () => js); fs.writeFileSync(path.join(D, 'index.html'), html);
+const html = R('src/index.html').replace('/*SOUND*/', sound).replace('/*BOOK*/', book).replace('/*STYLE*/', () => css).replace('/*SCRIPT*/', () => js); fs.writeFileSync(path.join(D, 'index.html'), html);
 for (const f of ['alphaTab.min.js', 'alphaTab.LICENSE', 'jost.OFL.txt']) fs.copyFileSync(path.join(__dirname, 'vendor', f), path.join(D, 'vendor', f));
 fs.writeFileSync(path.join(D, '.nojekyll'), '');   // tells GitHub Pages to hand the files out as they are
 const v = hash(html);
 fs.writeFileSync(path.join(D, 'sw.js'), `/* keeps the page usable without a connection; a new version replaces the old one */
-const C = 'daily-riff-${v}', FILES = ['./', 'app.webmanifest', 'icon-180.png', 'icon-512.png', 'vendor/alphaTab.min.js'];
+const C = 'daily-riff-${v}', FILES = ['./', 'app.webmanifest', 'icon-180.png', 'icon-512.png', 'vendor/alphaTab.min.js'${book && `, '${book}'`}];
 /* the recordings are big and hardly ever change: they stay when the page is updated */
 const B = 'daily-riff-${sound}', BIG = '${sound}';
 self.addEventListener('install', e => e.waitUntil(Promise.all([caches.open(C).then(c => c.addAll(FILES)), caches.open(B).then(c => c.match(BIG).then(r => r || c.add(BIG)))]).then(() => self.skipWaiting())));

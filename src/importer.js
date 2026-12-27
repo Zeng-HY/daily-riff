@@ -1,4 +1,4 @@
-/* Bring your own riff: pasted text tab, a Guitar Pro / MusicXML file read by alphaTab, or a song that sits in a link. */
+/* Bring your own riff: pasted text tab, a Guitar Pro / MusicXML file read by alphaTab, a song that sits in a link, or songs that a number opens. */
 (function (root) {
 'use strict';
 const RC = root.RC, STD = [40, 45, 50, 55, 59, 64];
@@ -124,6 +124,10 @@ const inflate = RC.inflate = function (src, most) {
 };
 RC.fromLink = function (s) {
   const m = LINK.exec(s); let o; try { o = JSON.parse(new TextDecoder().decode(inflate(Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), 2e5))); } catch (e) { throw new Error(BROKEN); }
+  return fromSong(o);
+};
+/* whatever it came in, nothing in it is trusted: only known words, numbers in range, and text that is shown as text */
+function fromSong(o) {
   const text = (x, n) => typeof x === 'string' ? x.trim().slice(0, n) : '', one = (x, all, or) => all.includes(x) ? x : or, num = x => Math.max(30, Math.min(220, Math.round(+x) || 0)), title = text(o && o.title, 60), id = [...title.toLowerCase()].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 2147483647, 7).toString(36);      /* the same title is the same song: opened again, the link brings it up to date */
   if (!title || !Array.isArray(o.bars) || !o.bars.length || o.bars.length > 64) throw new Error(BROKEN); const speeds = Array.isArray(o.bpm) ? o.bpm.map(num).sort((a, b) => a - b) : [50, 80];
   const bars = o.bars.map((b, i) => { try {
@@ -132,6 +136,17 @@ RC.fromLink = function (s) {
   } catch (e) { throw new Error(`Bar ${i + 1} in this link makes no sense.`); } });
   if (!bars.some(b => b.ev.length)) throw new Error('There are no notes in this link.'); let key = text(o.key, 3); try { if (key) RC.chord(key); } catch (e) { key = ''; }
   return Object.assign({ id: 'own-' + id, kind: 'own', style: one(o.style, ['hendrix', 'city', 'jazz', 'bossa', 'blues', 'funk'], 'own'), band: one(o.band, ['castles', 'rock', 'city', 'jazz', 'funk', 'bossa', 'beat'], 'beat'), tone: one(o.tone, ['edge', 'fuzz', 'city', 'jazz', 'funk'], 'edge'), title, bpm: [speeds[0], speeds[speeds.length - 1]], spb: 4, hand: one(o.hand, [8, 16], 0), hard: 0, why: text(o.why, 200), notes: (Array.isArray(o.notes) ? o.notes : []).slice(0, 4).map(n => text(n, 200)), bars }, key ? { key } : {});
+}
+
+/* ---- a songbook: songs that come with the page but are locked, for one player. Twelve digits open them on any device.
+   The file, made by tools/book.cjs: 16 bytes of salt, 12 bytes that are never used twice, then a list of songs like the one above, AES-256-GCM ---- */
+RC.BOOK = 6e5;                                               /* rounds from the digits to the key: a moment for the one who knows them, years for the one who guesses */
+RC.bookNumber = s => { const m = /^(?:\S*#)?\s*(\d(?:[ -]?\d){11})$/.exec(String(s).trim()); return m ? m[1].replace(/\D/g, '') : ''; };
+RC.openBook = async function (file, number) {
+  const C = root.crypto && root.crypto.subtle, b = new Uint8Array(file); if (!C) throw new Error('Song numbers work only on the web address that starts with https.');
+  const raw = await C.importKey('raw', new TextEncoder().encode(number), 'PBKDF2', false, ['deriveKey']), key = await C.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b.slice(0, 16), iterations: RC.BOOK }, raw, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  let text; try { text = await C.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28) }, key, b.slice(28)); } catch (e) { throw new Error('Nothing opens with that number. Check the twelve digits.'); }
+  return JSON.parse(new TextDecoder().decode(text)).map(fromSong);
 };
 if (typeof module !== 'undefined') module.exports = RC;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

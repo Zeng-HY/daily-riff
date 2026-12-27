@@ -413,7 +413,7 @@ $('file').onchange = async ev => {
   catch (e) { say(e.message, true); } ev.target.value = '';
 };
 function span() { const a = RC.firstBar(info.score, +$('track').value); $('from').max = $('to').max = info.bars; $('from').value = a + 1; $('to').value = Math.min(info.bars, a + 8); $('spanBox').hidden = false; }
-$('text').oninput = () => { info = null; const t = $('text').value; if (RC.isLink(t)) { if (gift(t)) $('add').reset(); return; } const on = !!t.trim(); $('more').hidden = !on; $('trackBox').hidden = $('spanBox').hidden = true; $('bpmBox').hidden = false; say(''); };
+$('text').oninput = () => { info = null; const t = $('text').value; if (RC.isLink(t)) { if (gift(t)) $('add').reset(); return; } if (RC.bookNumber(t)) return songs(RC.bookNumber(t), true); const on = !!t.trim() && !/^[\d\s-]+$/.test(t); $('more').hidden = !on; $('trackBox').hidden = $('spanBox').hidden = true; $('bpmBox').hidden = false; say(''); };
 $('add').onsubmit = ev => {
   ev.preventDefault(); let p; try {
     if (info) { const a = Math.max(1, +$('from').value || 1), b = Math.min(info.bars, Math.max(a, +$('to').value || a)); p = RC.fromScore(info, +$('track').value, a - 1, b - 1, $('name').value.trim()); } else p = RC.fromText($('text').value, $('name').value.trim(), Math.max(40, Math.min(200, +$('bpmIn').value || 80)));
@@ -425,8 +425,20 @@ $('add').onsubmit = ev => {
 function keepSong(p) { const i = st.mine.findIndex(m => m.id === p.id); if (i < 0) st.mine.push(p); else st.mine[i] = p; RC.pieces[p.id] = RC.compile(p); if (i < 0 || !RC.hand(st).includes(p.id)) RC.choose(st, p.id); save(); free(p.id); }
 /* a song that came in a link: opened, or pasted into the box */
 function gift(link) { try { const p = RC.fromLink(link); say(''); keepSong(p); return true; } catch (e) { riffs(); say(e.message, true); return false; } }
-function opened() { if (!RC.isLink(location.hash)) return false; const link = location.hash; history.replaceState(null, '', location.pathname + location.search); if (run) { quit(); run = null; } untune(); gift(link); return true; }
-addEventListener('hashchange', opened);
+function opened() { const link = location.hash, number = RC.bookNumber(link); if (number) { songs(number); return false; } if (!RC.isLink(link)) return false; history.replaceState(null, '', location.pathname + location.search); drop(); gift(link); return true; }
+const drop = () => { if (run || piece) quit(); run = piece = null; ear.stop(); untune(); };
+addEventListener('hashchange', () => { if (!opened() && RC.bookNumber(location.hash)) { drop(); home(); } });
+/* a number opens the songs that are kept for it, on any device. Later ones turn up by themselves; what the player has removed stays away, until the number is typed again */
+async function songs(number, typed) {
+  const file = document.body.dataset.book, B = st.book, had = B && B.number === number ? B.had : []; if (had.length) carry(number); if (had.length && B.file === file && !typed) return; let all;
+  try { if (!file) throw new Error('There are no songs behind numbers here.'); const r = await fetch(file).catch(() => null); if (!r || !r.ok) throw new Error('No connection. Try again when you are online.'); all = await RC.openBook(await r.arrayBuffer(), number); }
+  catch (e) { if (typed || !had.length) { if ($('play').hidden) riffs(); say(e.message, true); } return; }
+  const mine = new Set(st.mine.map(m => m.id)), some = all.filter(p => typed || mine.has(p.id) || !had.includes(p.id)); for (const p of some) { const i = st.mine.findIndex(m => m.id === p.id); if (i < 0) st.mine.push(p); else st.mine[i] = p; RC.pieces[p.id] = RC.compile(p); }
+  st.book = { number, file, had: all.map(p => p.id) }; if (typed) $('add').reset(); say(''); carry(number);
+  if (some.length && (typed || !had.length) && !($('home').hidden && $('riffs').hidden)) { RC.choose(st, some[0].id); save(); free(some[0].id); } else { save(); if (!$('home').hidden) home(); else if (!$('riffs').hidden) riffs(); }
+}
+/* the number stays in the address: that way a bookmark has it, and so has an icon on the home screen, which starts with an empty memory of its own. With a manifest the icon would open the plain page */
+function carry(number) { if (location.hash !== '#' + number) history.replaceState(null, '', '#' + number); const m = document.querySelector('link[rel=manifest]'); if (m) m.remove(); }
 
 /* ---------- buttons ---------- */
 $('toRiffs').onclick = riffs; $('toTune').onclick = () => { awake(true); tune(() => { awake(false); home(); }); }; $('tuned').onclick = tuned; $('fromTuner').onclick = leave; $('fromRiffs').onclick = $('fromHeard').onclick = home; $('toHeard').onclick = progress; $('close').onclick = leave; $('pp').onclick = toggle; $('slower').onclick = () => speed(-2); $('faster').onclick = () => speed(2);
@@ -447,5 +459,5 @@ document.fonts && document.fonts.load('20px Accidentals', '♭').catch(() => {})
 document.fonts && document.fonts.ready.then(() => { map.board = neck.board = null; if (!$('home').hidden) drawMap(); dirty = true; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 RC.app = { P, take, ear, tuner, get score() { return score; }, get st() { return st; }, home, free, begin, step, next, goBack, jump, answer, state: () => ({ run, wait, on: P.on, piece: piece && piece.id, seen: [...seen], hearing }) };
-if (!opened()) home(); pull(); requestAnimationFrame(frame);
+if (!opened()) { home(); if (st.book && !RC.bookNumber(location.hash)) songs(st.book.number); } pull(); requestAnimationFrame(frame);
 })();
