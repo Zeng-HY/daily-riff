@@ -3509,6 +3509,10 @@ root.onclick=e=>{
  if(cmd==='grade'&&step===2)grade(v)
 }
 const file=document.body.dataset.course
+const savedKey='daily-riff:studio:book'
+function remembered(){
+ try{return R.bookNumber(localStorage.getItem(savedKey))}catch{return ''}
+}
 let busy=false
 function enter(){
  prepare();screen('today')
@@ -3536,6 +3540,7 @@ async function unlock(number){
    for(const r of await cache.keys())if(r.url!==new URL(file,location.href).href)await cache.delete(r)
   }
   attach(d)
+  try{localStorage.setItem(savedKey,number)}catch{}
   if(root.contains(message)){
    if(location.hash!=='#studio')history.replaceState(null,'','#studio')
    enter()
@@ -3548,15 +3553,15 @@ function openRoom(explicit){
  prepare();screen('today')
  const box=document.createElement('form')
  box.className='paper privateEntry'
- box.innerHTML='<div><b>私人实曲课程</b><small id="courseMessage" role="status">输入原歌本号，开启整曲路线和现场原声。</small></div><input type="password" inputmode="numeric" autocomplete="off" placeholder="12 位歌本号" aria-label="歌本号" required><button class="pri">解锁</button>'
+ box.innerHTML='<div><b>私人实曲课程</b><small id="courseMessage" role="status">解锁后会在此浏览器记住歌本号。</small></div><input type="password" inputmode="numeric" autocomplete="off" placeholder="12 位歌本号" aria-label="歌本号" required><button class="pri">解锁</button>'
  box.onsubmit=e=>{e.preventDefault();unlock(R.bookNumber(box.querySelector('input').value))}
  root.querySelector('header').after(box)
- const number=typeof explicit==='string'?explicit:R.app.st.book?.number
+ const number=typeof explicit==='string'?explicit:remembered()||R.app.st.book?.number
  if(number)unlock(number)
 }
 $('courseOpen').onclick=openRoom
 if(embedded&&!location.hash)enter()
-else if(location.hash==='#studio')openRoom()
+else if(location.hash==='#studio'||(!location.hash&&remembered()))openRoom()
 else if(location.hash.startsWith('#studio-')){
  const n=R.bookNumber(location.hash.slice(8))
  if(n){history.replaceState(null,'','#studio');openRoom(n)}
