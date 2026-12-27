@@ -18,7 +18,7 @@ SETUP = r"""async withPack => { if (withPack) { await RC.kit.open('sound.bin'); 
     return { pcm: btoa(s), peak, notes, warm, bpm: B, secs: L * loops };
   }; }"""
 STRINGS = r"""async () => { const ctx = new OfflineAudioContext(1, 44100, 44100), rig = new RC.Rig(ctx), out = [];
-  for (const tone of ['edge', 'jazz']) { const spots = []; for (let s = 0; s < 6; s++) for (const f of [0, 2, 5, 9, 12]) for (const v of [.4, .95]) spots.push([s, f, v]);
+  for (const tone of ['edge', 'jazz', 'nylon']) { const spots = []; for (let s = 0; s < 6; s++) for (const f of [0, 2, 5, 9, 12]) for (const v of [.4, .95]) spots.push([s, f, v]);
     await rig.warm({ items: spots.map(([s, f, v]) => ({ k: 'g', e: { v, notes: [{ s, f }] } })) }, tone);
     for (const [s, f, v] of spots) for (let k = 0; k < 2; k++) { const w = rig.string(s, f, v), a = Math.round((w.off + .12) * 44100); out.push({ tone, s, f, v, rate: w.rate, m: RC.OPEN[s] + f, d: Array.from(w.b.getChannelData(0).subarray(a, a + 16384)) }); } } return out; }"""
 hz = lambda m: 440 * 2 ** ((m - 69) / 12)
@@ -47,7 +47,8 @@ def missing(x, R):
         e = min(N['end'], N['t'] + 1.2); a = max(N['t'] + .03, e - .30) if N['bend'] or N['leg'] else N['t'] + .02; seg = x[int(a * SR):int(max(e, a + .09) * SR)]; f = hz(N['m'] + N['bend'])
         if N['bend'] and N['bend'] < 1: continue
         near = (-12, 0, 12) if N['vib'] or N['bend'] else (0,); step = max(2 ** (1 / 12) - 1, 1.5 * SR / len(seg) / f)          # a short slice cannot tell close notes apart
-        best = max(max(level(seg, f * k * 2 ** (c / 1200)) for c in near) / (max(level(seg, f * k * (1 + step)), level(seg, f * k / (1 + step))) + 1e-9) for k in (1, 2))      # or its octave: a small speaker keeps little of the lowest notes
+        with_it = [hz(M['m']) * h for M in R['notes'] if M is not N and M['t'] <= N['t'] + .02 and M['end'] > N['t'] + .02 for h in (1, 2, 3, 4)]; clear = lambda g: all(abs(12 * np.log2(r / g)) > .6 for r in with_it)      # next to an overtone of another string there is nothing to compare with
+        best = max(max(level(seg, f * k * 2 ** (c / 1200)) for c in near) / (max([level(seg, g) for g in (f * k * (1 + step), f * k / (1 + step)) if clear(g)] or [0]) + 1e-9) for k in (1, 2))      # or its octave: a small speaker keeps little of the lowest notes
         if best < 1.15: bad.append((round(N['t'], 2), RCS[N['s']] + str(N['f']), round(best, 2)))
     return bad
 

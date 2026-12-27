@@ -101,7 +101,7 @@ RC.fromScore = function (info, track, from, to, title) {
 };
 
 /* ---- a song in a link. What follows the # in an address stays on the device: a browser never sends it along ----
-   {title, bpm: [from, to], bars: [[length in steps, chords, notes, tip]...], tone, band, style, key, why, notes}, written like the riffs in riffs.js and packed by tools/link.cjs */
+   {title, bpm: [from, to], bars: [[length in steps, chords, notes, tip]...], tone, band, style, key, capo, why, notes}, written like the riffs in riffs.js. With a capo, frets and chord names count from it and packed by tools/link.cjs */
 const LINK = /[#?&]add=([\w-]+)/, BROKEN = 'This song link is not complete. Copy all of it.';
 RC.isLink = s => LINK.test(s);
 /* unpacks what zlib has packed (deflate, no header). Browsers can do it themselves, but not the older tablets */
@@ -129,13 +129,13 @@ RC.fromLink = function (s) {
 /* whatever it came in, nothing in it is trusted: only known words, numbers in range, and text that is shown as text */
 function fromSong(o) {
   const text = (x, n) => typeof x === 'string' ? x.trim().slice(0, n) : '', one = (x, all, or) => all.includes(x) ? x : or, num = x => Math.max(30, Math.min(220, Math.round(+x) || 0)), title = text(o && o.title, 60), id = [...title.toLowerCase()].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 2147483647, 7).toString(36);      /* the same title is the same song: opened again, the link brings it up to date */
-  if (!title || !Array.isArray(o.bars) || !o.bars.length || o.bars.length > 64) throw new Error(BROKEN); const speeds = Array.isArray(o.bpm) ? o.bpm.map(num).sort((a, b) => a - b) : [50, 80];
+  if (!title || !Array.isArray(o.bars) || !o.bars.length || o.bars.length > 96) throw new Error(BROKEN); const speeds = Array.isArray(o.bpm) ? o.bpm.map(num).sort((a, b) => a - b) : [50, 80];
   const bars = o.bars.map((b, i) => { try {
     const [len, chords, notes, tip] = b; if (!(len > 0 && len <= 48) || String(notes).length > 900 || String(chords).length > 200) throw 0; const x = RC.bar(text(chords, 200), text(notes, 900), null, len)(4);
     if (x.ev.some(e => !(e.t >= 0 && e.t < len && e.len > 0 && e.len <= 64) || e.notes.some(n => n.f > 24))) throw 0; x.chords.forEach(c => { RC.chord(c[1]); if (!(c[0] >= 0 && c[0] < len)) throw 0; }); x.ev.sort((p, q) => p.t - q.t); if (text(tip, 200)) x.tip = text(tip, 200); return x;
   } catch (e) { throw new Error(`Bar ${i + 1} in this link makes no sense.`); } });
-  if (!bars.some(b => b.ev.length)) throw new Error('There are no notes in this link.'); let key = text(o.key, 3); try { if (key) RC.chord(key); } catch (e) { key = ''; }
-  return Object.assign({ id: 'own-' + id, kind: 'own', style: one(o.style, ['hendrix', 'city', 'jazz', 'bossa', 'blues', 'funk'], 'own'), band: one(o.band, ['castles', 'rock', 'city', 'jazz', 'funk', 'bossa', 'beat'], 'beat'), tone: one(o.tone, ['edge', 'fuzz', 'city', 'jazz', 'funk'], 'edge'), title, bpm: [speeds[0], speeds[speeds.length - 1]], spb: 4, hand: one(o.hand, [8, 16], 0), hard: 0, why: text(o.why, 200), notes: (Array.isArray(o.notes) ? o.notes : []).slice(0, 4).map(n => text(n, 200)), bars }, key ? { key } : {});
+  if (!bars.some(b => b.ev.length)) throw new Error('There are no notes in this link.'); let key = text(o.key, 3); try { if (key) RC.chord(key); } catch (e) { key = ''; } const capo = Math.max(0, Math.min(9, Math.round(+o.capo) || 0));
+  return Object.assign({ id: 'own-' + id, kind: 'own', style: one(o.style, ['hendrix', 'city', 'jazz', 'bossa', 'blues', 'funk'], 'own'), band: one(o.band, ['castles', 'rock', 'city', 'jazz', 'funk', 'bossa', 'beat'], 'beat'), tone: one(o.tone, ['edge', 'fuzz', 'city', 'jazz', 'funk', 'nylon'], 'edge'), title, bpm: [speeds[0], speeds[speeds.length - 1]], spb: 4, hand: one(o.hand, [8, 16], 0), hard: 0, why: text(o.why, 200), notes: (Array.isArray(o.notes) ? o.notes : []).slice(0, 4).map(n => text(n, 200)), bars }, key ? { key } : {}, capo ? { capo, alt: Array(6).fill(capo) } : {});
 }
 
 /* ---- a songbook: songs that come with the page but are locked, for one player. Twelve digits open them on any device.

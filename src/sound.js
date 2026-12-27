@@ -69,12 +69,14 @@ const TONES = {
   fuzz: { set: 'strat', drive: 6, push: 1.4, tight: -7, chorus: 0, wet: .1, gain: .05 },
   city: { set: 'strat', drive: .8, push: .9, tight: -3, chorus: .45, wet: .2, gain: .43 },
   jazz: { set: 'jazz', drive: .8, push: .9, tight: -1, chorus: 0, wet: .16, gain: .09 },
+  nylon: { set: 'nylon', drive: .3, push: 1, tight: 0, chorus: 0, wet: .2, gain: .46 },
   funk: { set: 'strat', drive: 1, push: .9, tight: -6, chorus: .1, wet: .08, gain: .36 }
 };
 /* picked harder, a string is louder and brighter: the recordings hold the big steps, a filter the small ones */
 const SETS = {
   strat: { layer: v => v < .6 ? 0 : 1, top: v => v < .6 ? 5200 * Math.pow(2, (v - .6) * 4) : Math.min(14000, 2600 * Math.pow(2, (v - .6) * 8)) },
-  jazz: { layer: v => v < .5 ? 0 : v < .78 ? 1 : 2, top: v => 1500 * Math.pow(2, v * 2.8) }
+  jazz: { layer: v => v < .5 ? 0 : v < .78 ? 1 : 2, top: v => 1500 * Math.pow(2, v * 2.8) },
+  nylon: { layer: () => 0, top: v => 1300 * Math.pow(2, v * 2.8) }
 };
 const loud = v => Math.pow(10, v - 1);                       /* half as hard is ten decibels less */
 
@@ -91,23 +93,28 @@ const HITS = {
   click: [.05, t => Math.sin(TAU * 1500 * t) * Math.exp(-t * 95) * .7],
   tick: [.05, t => Math.sin(TAU * 1050 * t) * Math.exp(-t * 95) * .5]
 };
-/* 16 columns = one bar (12 for the blues). X = accent, x = normal, o = soft */
+/* 16 columns = one bar (12 for the blues). X = accent, x = normal, o = soft, u = hardly there. bossa, two, plastic, door and lovely were measured on the records named with their songs.
+   bass: [step, what, length], what: steps above the root, '3' the third, 'to' a half step below or above the next bar, 'up' the coming chord a moment early. dull: an upright bass, round and without an edge, so the guitar on top stays clear */
 const BANDS = {
   castles: { kick: 'X......x..x.....', snare: '....X.......X...', ghost: '.......o.o.....o', hat: 'x.ooX.oox.ooX.oo', bass: [[0, 0, 6], [7, 0, 1], [8, 7, 3], [12, 12, 2], [14, 7, 2]] },
   rock: { kick: 'X.....x.x.......', snare: '....X.......X...', hat: 'x.o.X.o.x.o.X.o.', bass: [[0, 0, 2], [2, 0, 2], [6, 0, 2], [8, 0, 4], [14, 7, 2]] },
   city: { kick: 'X......ox.x.....', snare: '....X.......X...', ghost: '.........o......', hat: 'ooxoooxoooxooo..', open: '..............x.', bass: [[0, 0, 3], [3, 12, 1], [6, 0, 1], [7, 12, 1], [8, 0, 2], [10, 7, 1], [11, 12, 1], [14, 'to', 2]], keys: [[0, 6, .8], [10, 4, .55]] },
   jazz: { ride: 'x...X.o.x...X.o.', foot: '....x.......x...', bass: [[0, 0, 4], [4, '3', 4], [8, 7, 4], [12, 'to', 4]], keys: [[0, 3, .5], [6, 3, .6]] },
-  bossa: { kick: 'o..oo..oo..oo..o', rim: 'x..x..x...x..x..', hat: 'xoxoxoxoxoxoxoxo', bass: [[0, 0, 3], [3, 7, 1], [4, 7, 3], [7, 0, 1], [8, 0, 3], [11, 7, 1], [12, 7, 3], [15, 'to', 1]], keys: [[0, 8, .4], [8, 8, .4]] },
+  bossa: { kick: 'u...u...u...u...', rim: 'o....o....x..o..', hat: 'xoxoxoxoxoxoxoxo', dull: true, bass: [[0, 0, 3.7], [4, 7, 3.7], [8, 0, 3.7], [12, 7, 3.7]] },
+  two: { kick: 'X...o..xX...o..u', snare: '....X..o....X...', hat: 'x.o.x.o.x.o.x.o.', open: '.......o........', bass: [[0, 0, 6], [7, 'up', 1], [8, 0, 7]], keys: [[0, 3, .6], [4, 3, .5], [8, 3, .6], [12, 3, .5]] },
+  plastic: { kick: 'x.Xo.x.Xx......o', snare: '....X.......X...', hat: 'x.x.x.x.x.x.x.x.', bass: [[0, 0, 2], [2, 0, 1], [3, 12, 2], [5, 0, 2], [7, 12, 1], [8, 0, 4], [15, 'up', 1]], keys: [[0, 3, .5], [8, 6, .5]] },
+  door: { kick: 'X.o.....X.o.....', snare: '....X.......X...', hat: 'x.x.x.x.x.x.x.x.', bass: [[0, 0, 4], [4, 0, 2], [6, 12, 1], [8, 0, 4], [12, 0, 2], [14, 'up', 1.5]], keys: [[0, 6, .6], [8, 5, .5]] },
+  lovely: { kick: 'X.....o.X.....o.', snare: '....X.......X...', hat: 'x.o.X.o.x.o.X.o.', bass: [[0, 0, 5], [6, 0, 1], [8, 0, 5], [14, 'up', 2]], keys: [[0, 3, .4], [4, 3, .6], [8, 3, .4], [12, 3, .6]] },
   blues: { kick: 'X....ox.....', snare: '...X.....X..', hat: 'xooxooxooxoo', bass: [[0, 0, 3], [3, 7, 2], [5, 9, 1], [6, 12, 3], [9, 7, 3]], keys: [[0, 12, .5]] },
   funk: { kick: 'X.x....o..x.....', snare: '....X.......X...', ghost: '.......o.o.....o', hat: 'xoxoXoxoxoxoXoxo', bass: [[0, 0, 2], [3, 12, 1], [6, 10, 1], [7, 12, 1], [10, 0, 1], [11, 0, 1], [14, 10, 1], [15, 11, 1]] },
   beat: { kick: 'X.......x.......', snare: '....X.......X...', hat: 'x.o.x.o.x.o.x.o.' }
 };
-const HOW = { X: .96, x: .8, o: .52 }, VOL = { kick: .5, snare: .5, ghost: .5, rim: .27, hat: .22, open: .2, foot: .16, ride: .24 };
+const HOW = { X: .96, x: .8, o: .52, u: .3 }, VOL = { kick: .5, snare: .5, ghost: .5, rim: .27, hat: .22, open: .2, foot: .16, ride: .24 };
 const KEYS = { '': [4, 7, 12], m: [3, 7, 12], maj7: [4, 7, 11, 14], m7: [3, 7, 10, 12], m9: [3, 7, 10, 14], m6: [3, 7, 9, 12], m7b5: [3, 6, 10, 12], 7: [4, 7, 10, 12], 9: [4, 7, 10, 14], 11: [5, 7, 10, 14], 13: [4, 9, 10, 14], 6: [4, 7, 9, 12], '6/9': [4, 7, 9, 14], '7#9': [4, 10, 15], '7b9': [4, 7, 10, 13], '7b5': [4, 6, 10, 12] };
 
 /* ---------- timeline of a loop: what happens at which step ---------- */
 RC.timeline = function (p, a, b) {
-  const items = [], ev = []; let t0 = 0; const starts = [];
+  const items = [], ev = [], capo = p.capo || 0; let t0 = 0; const starts = [];
   const last = {}, band = BANDS[p.band];
   for (let i = a; i <= b; i++) {
     const bar = p.bars[i]; starts.push(t0);
@@ -136,19 +143,19 @@ RC.timeline = function (p, a, b) {
       const low = r => { let m = 24 + r; while (m < 28) m += 12; return m; };
       if (p.bassRiff && bar.ev.length) for (const e of bar.ev) {
         const n = e.notes[0]; if (e.ghost) continue;
-        items.push({ t: t0 + e.t, k: 'b', m: e.notes.length > 2 ? 28 : RC.OPEN[n.s] + n.f - 12, len: e.len, v: e.v === undefined ? .8 : e.v });
+        items.push({ t: t0 + e.t, k: 'b', m: (e.notes.length > 2 ? 28 : RC.OPEN[n.s] + n.f - 12) + capo, len: e.len, v: e.v === undefined ? .8 : e.v });
       } else if (band.bass) {
         /* a new chord is announced by its lowest note. When the chords come faster than two to a bar, there is time for nothing else */
         const line = bar.harm.length > 2 ? bar.harm.map((h, k) => [h[0], 0, (k + 1 < bar.harm.length ? bar.harm[k + 1][0] : bar.len) - h[0]]) : again.flatMap(w => band.bass.map(([z, deg, long]) => [z + w, deg, long])); let was = null;
         for (const [s, plan, long] of line) {
           const len = Math.min(long, bar.len - s); if (len <= 0) continue; const h = at(s), c = RC.chord(h[1]), r = low(c.bass), minor = c.q[0] === 'm' && !c.q.startsWith('maj');
-          const deg = plan === 'to' || plan === 12 ? plan : h !== was || c.bass !== c.root ? 0 : plan === 7 && /b5/.test(c.q) ? 6 : plan === '3' ? (minor ? 3 : 4) : plan; was = h;
-          let m = deg === 'to' ? (() => { const g = low(next.bass); return g + (g > r ? -1 : 1); })() : r + deg;
-          if (m > 50) m -= 12; items.push({ t: t0 + s, k: 'b', m, len, v: s === 0 ? .92 : s % p.spb ? .7 : .8 });
+          const deg = plan === 'to' || plan === 'up' || plan === 12 ? plan : h !== was || c.bass !== c.root ? 0 : plan === 7 && /b5/.test(c.q) ? 6 : plan === '3' ? (minor ? 3 : 4) : plan; was = h;
+          let m = deg === 'up' ? low(s + long < bar.len ? RC.chord(at(s + long)[1]).bass : next.bass) : deg === 'to' ? (() => { const g = low(next.bass); return g + (g > r ? -1 : 1); })() : r + deg;
+          if (m > 50) m -= 12; items.push({ t: t0 + s, k: 'b', m: m + capo, len, v: s === 0 ? .92 : s % p.spb ? .7 : .8, dull: band.dull });
         }
       }
       for (const w of again) for (const [z, long, v] of band.keys || []) {
-        const s = z + w, len = Math.min(long, bar.len - s); if (len <= 0) continue; const c = RC.chord(at(s)[1]), iv = KEYS[c.q]; if (iv) items.push({ t: t0 + s, k: 'k', ms: iv.map(x => { let m = 48 + c.root + x; while (m > 71) m -= 12; while (m < 57) m += 12; return m; }), len, v });
+        const s = z + w, len = Math.min(long, bar.len - s); if (len <= 0) continue; const c = RC.chord(at(s)[1]), iv = KEYS[c.q]; if (iv) items.push({ t: t0 + s, k: 'k', ms: iv.map(x => { let m = 48 + c.root + x; while (m > 71) m -= 12; while (m < 57) m += 12; return m + capo; }), len, v });
       }
       }
     }
@@ -185,7 +192,7 @@ class Rig {
       dl.delayTime.value = d; lfo.frequency.value = rate; lfo.connect(dep); dep.connect(dl.delayTime); lfo.start(); if (pn.pan) pn.pan.value = pan;
       this.cho.connect(dl); dl.connect(pn); pn.connect(this.guide);
     }
-    this.bassIn = g(.62); const bl = eq('lowpass', 1400, .5); this.bassIn.connect(bl); bl.connect(this.band);
+    this.bassIn = g(.62); const bl = eq('lowpass', 1400, .5); this.bassIn.connect(bl); bl.connect(this.band); this.dull = eq('lowpass', 260, .6); this.dull.connect(this.bassIn);
     this.keysIn = g(.2); this.keysIn.connect(this.band); this.drumsIn = g(1); this.drumsIn.connect(this.band); this.drumsIn.connect(this.send);
     this.tune = 0; this.tone('edge');
   }
@@ -265,7 +272,7 @@ class Rig {
     const t = at(x.t);
     if (x.k === 'g') this.guitar(x.e, at);
     else if (x.k === 'd') { const v = Math.min(1, x.v + (this.chance() - .5) * .08), h = this.drum(x.d, v); this.hit(h.buf, this.drumsIn, t, VOL[x.d] * loud(v), 0, h.off); }
-    else if (x.k === 'b') { const w = this.bassNote(x.m + this.tune, x.v); this.hit(w.b, this.bassIn, t, loud(.4 + .6 * x.v), at(x.t + x.len) - t - .02, w.off, w.rate); }
+    else if (x.k === 'b') { const w = this.bassNote(x.m + this.tune, x.v); this.hit(w.b, x.dull ? this.dull : this.bassIn, t, loud(.4 + .6 * x.v) * (x.dull ? 1.25 : 1), at(x.t + x.len) - t - .02, w.off, w.rate); }
     else if (x.k === 'k') x.ms.forEach(m => this.hit(this.key(m + this.tune), this.keysIn, t, x.v, at(x.t + x.len) - t));
     else if (x.k === 'c') this.hit(this.drum(x.hi ? 'click' : 'tick').buf, this.click, t, .5);
   }

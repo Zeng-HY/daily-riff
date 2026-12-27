@@ -41,7 +41,7 @@ function meter(p) {
   const L = st.log[p.id] || { known: 0, run: [] }, n = p.bars.length, got = L.passed ? 3 : L.run.length;
   return h('span', { class: 'm' }, p.kind !== 'warm' && h('span', { class: 'tri', role: 'img', 'aria-label': `${got} of 3 clean days` }, [0, 1, 2].map(i => h('i', { class: i < got ? 'on' : '' }))), L.known && L.known < n ? `${L.known} of ${n} bars` : `${RC.workBpm(p, st)} of ${p.bpm[1]} bpm`);
 }
-const kind = p => p.kind === 'castles' ? `Castles, step ${p.step}` : p.kind === 'own' ? 'Your song' : p.kind === 'chords' ? `${RC.styleName[p.style]} chords` : RC.styleName[p.style];
+const kind = p => p.kind === 'castles' ? `Castles, step ${p.step}` : p.kind === 'own' ? 'Your song' : p.kind === 'chords' ? p.like || `${RC.styleName[p.style]} chords` : RC.styleName[p.style];
 const row = (p, line, extra) => h('li', {}, h('button', { type: 'button', class: 'open', on: { click: () => free(p.id) } }, h('span', { class: 't' }, p.title), h('span', { class: 'l' }, line), meter(p)), extra);
 
 /* ---------- home: the song and the chords in hand, today's six steps, and the road so far on a neck ---------- */
@@ -55,7 +55,7 @@ function home() {
 }
 function drawMap() {
   map.o.left = innerWidth < 700 ? 66 : 96; map.range(0, 12, 0); if (!map.size()) return; map.draw(null, .1);
-  const box = $('dots'), hand = RC.hand(st), mine = st.mine.slice(-12).map(m => m.id), rows = [['Castles', RC.castles], ['Riffs', RC.riffs], ['Chords', RC.chords]], at = mine.length ? [4.6, 3.2, 1.8, .4] : [4.2, 2.5, .8]; if (mine.length) rows.push(['Yours', mine]); box.replaceChildren();
+  const box = $('dots'), hand = RC.hand(st), mine = st.mine.slice(-12).map(m => m.id), rows = [['Castles', RC.castles], ['Riffs', RC.riffs], ['Songs', RC.songs]], at = mine.length ? [4.6, 3.2, 1.8, .4] : [4.2, 2.5, .8]; if (mine.length) rows.push(['Yours', mine]); box.replaceChildren();
   rows.forEach(([name, ids], r) => {
     box.append(h('span', { class: 'row', style: `top:${map.Y(at[r])}px;width:${map.left - 18}px` }, name));
     ids.forEach((id, i) => { const p = RC.pieces[id], is = (st.log[id] || {}).passed ? 'done' : hand.includes(id) ? 'next' : '', a = map.X(i), b = map.X(i + 1);
@@ -100,7 +100,7 @@ function close() { const s = score; if (!s || s.kept) return; s.kept = true; E()
 
 /* ---------- the player ---------- */
 function put(S) {
-  const n = S.piece.bars.length, part = !!run && n > 2, near = n > 4 ? RC.compile(Object.assign({}, S.piece, { bars: S.piece.bars.slice(S.a, S.b + 1) })) : S.piece;   /* long songs: zoom to the part being practised */
+  S.piece = RC.round(S.piece, S.a, S.b); const n = S.piece.bars.length, part = !!run && n > 2, near = n > 4 ? RC.compile(Object.assign({}, S.piece, { bars: S.piece.bars.slice(S.a, S.b + 1) })) : S.piece;   /* long songs: zoom to the part being practised */
   let lo = near.lo, hi = near.hi; if (S.yours) for (let i = S.a; i <= S.b; i++) for (let t = 0; t < S.piece.bars[i].len; t++) for (const m of RC.palette(S, i, t) || []) { lo = Math.min(lo, m.f); hi = Math.max(hi, m.f); }
   show('play'); piece = RC.pieces[S.id]; seen.clear(); paint(piece.style === 'warm' ? RC.pieces[RC.hand(st)[0]].style : piece.style); $('play').classList.toggle('four', (part ? S.b - S.a + 1 : n) > 2); if (run) Object.assign(S, { rounds: 0, time: S.time || 0, enough: false, hints: 0 }); coach(''); head();
   close(); score = null; due.clear(); ear.clear(); neck.ear = false; P.load(S.piece, Object.assign({}, S, { guide: !!S.guide, band: !!S.band, loops: S.take ? S.loops : 0 })); neck.range(lo, hi, piece.hand); neck.show(P.tl, piece.bare, S.cover ? seen : null); tab.show(S.piece, S.a, S.b, S.cover, part); tab.loose = S.yours === 'rhythm'; if (S.turns) tab.turn(S.turns[0]); dirty = true; controls();
@@ -113,7 +113,7 @@ function head() {
 }
 const now = () => run.rows[run.r], sub = S => S.hear && S.title === piece.title ? 'Listen' : S.title === piece.title ? now().name : S.title;
 function controls() {
-  const S = run && run.set; $('bpm').textContent = P.bpm; $('guide').setAttribute('aria-pressed', !!P.guideOn); $('band').setAttribute('aria-pressed', !!P.bandOn); $('ear').hidden = !ear.can || !judged(S); $('ear').setAttribute('aria-pressed', ear.on); const moving = P.on || (wait && wait.secs && !wait.frozen);
+  const S = run && run.set; $('bpm').textContent = P.bpm; $('bpm').disabled = !!run; $('guide').setAttribute('aria-pressed', !!P.guideOn); $('band').setAttribute('aria-pressed', !!P.bandOn); $('ear').hidden = !ear.can || !judged(S); $('ear').setAttribute('aria-pressed', ear.on); const moving = P.on || (wait && wait.secs && !wait.frozen);
   $('pp').dataset.on = !!moving; $('pp').setAttribute('aria-label', moving ? 'Pause' : 'Play'); $('next').hidden = !S; $('next').classList.toggle('pri', !!S && !!S.enough); $('prev').hidden = !S || !before(); $('daily').hidden = !!run || !piece || piece.kind === 'warm' || RC.hand(st).includes(piece.id);
   $('play').classList.toggle('carded', !!wait && !wait.ask); $('play').classList.toggle('still', !!wait && (!wait.secs || !!wait.ask));                          /* a card or a question brings its own buttons */
 }
@@ -221,8 +221,8 @@ tuner.says = (words, all) => { $('peg').textContent = words; $('tuned').classNam
 const untune = () => { after = null; tuner.close(); };
 function tuned() { const f = after; untune(); if (f) f(); }
 
-/* one riff on its own, round and round: for the sofa */
-function free(id) { back = $('riffs').hidden ? 'home' : 'riffs'; run = null; P.unlock(); awake(true); const p = RC.pieces[id]; piece = p; uncard(); put({ id, piece: p, a: 0, b: p.bars.length - 1, bpm: RC.workBpm(p, st), loops: 0, guide: true, band: false }); }
+/* one riff on its own, round and round: for the sofa. A song you haven't begun sounds like the record: its speed, with the band */
+function free(id) { back = $('riffs').hidden ? 'home' : 'riffs'; run = null; P.unlock(); awake(true); const p = RC.pieces[id]; piece = p; uncard(); put({ id, piece: p, a: 0, b: p.bars.length - 1, bpm: p.like && !(st.log[id] || {}).known ? p.bpm[1] : RC.workBpm(p, st), loops: 0, guide: true, band: !!p.like }); }
 function pickBar(i) {
   if (wait && wait.ask) { if (i >= run.set.a && i <= run.set.b) answer(i); return; } if (wait) return;
   if (run) { if (run.set.cover && !seen.has(i)) { seen.add(i); tab.peek(i); dirty = true; } return; }           /* stuck: look at that bar, and only that one */
@@ -236,6 +236,8 @@ function toggle() {
 }
 /* a change of speed counts for this riff from now on, except when it is only for listening */
 function speed(by) { const old = P.bpm; P.setBpm(P.bpm + by); if (run && run.set) { const S = run.set; S.bpm = P.bpm; if (!S.hear) { st.bpm[S.id] = Math.max(30, Math.min(piece.bpm[1] * 1.2, RC.workBpm(piece, st) * P.bpm / old)); save(); } } controls(); }
+/* on its own: full speed, and back to yours */
+$('bpm').onclick = () => { P.setBpm(P.bpm === piece.bpm[1] ? RC.workBpm(piece, st) : piece.bpm[1]); controls(); };
 
 /* the paper card between sets: what comes, and a moment to put your hands back on the guitar */
 function card(o) {
@@ -278,7 +280,7 @@ function riffs() {
   const group = (name, items, act) => items.length && box.append(h('section', {}, h('h2', {}, name, act), h('ul', {}, items)));
   group('Your set', set.map(id => row(RC.pieces[id], kind(RC.pieces[id]))), button('Play my set', 'line', playSet));
   group('Your songs', st.mine.map(m => { let sure = false; return row(RC.pieces[m.id], RC.hand(st).includes(m.id) ? 'In your daily practice' : 'Added by you', button('Remove', 'rm', ev => { if (!sure) { sure = true; ev.target.textContent = 'Tap again to remove'; return; } st.mine = st.mine.filter(x => x.id !== m.id); delete st.log[m.id]; delete st.bpm[m.id]; delete RC.pieces[m.id]; save(); riffs(); })); }));
-  const rest = ids => ids.filter(id => !set.includes(id)); group('Castles, step by step', rest(RC.castles).map(id => row(RC.pieces[id], RC.pieces[id].why))); group('Riffs', rest(RC.riffs).map(id => row(RC.pieces[id], kind(RC.pieces[id])))); group('Chords', rest(RC.chords).map(id => row(RC.pieces[id], kind(RC.pieces[id])))); group('Warm-ups', RC.warm.map(id => row(RC.pieces[id], RC.pieces[id].why)));
+  const rest = ids => ids.filter(id => !set.includes(id)); group('Songs', rest(RC.songs).map(id => row(RC.pieces[id], RC.pieces[id].like))); group('Castles, step by step', rest(RC.castles).map(id => row(RC.pieces[id], RC.pieces[id].why))); group('Riffs', rest(RC.riffs).map(id => row(RC.pieces[id], kind(RC.pieces[id])))); group('Warm-ups', RC.warm.map(id => row(RC.pieces[id], RC.pieces[id].why)));
 }
 /* ---------- how it is going: the share of right notes day by day, the moves that keep going wrong, and which kinds of move those are ---------- */
 const inDays = (due, day) => { const n = Math.round((new Date(due) - new Date(day)) / 864e5); return n < 1 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`; }, shortDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en', { month: 'short', day: 'numeric' });
@@ -347,12 +349,12 @@ const book = slug => 'https://www.halleonard.com/product/' + slug;
 const standards = ['Hal Leonard · chord-melody TAB', book('198594/first-50-jazz-standards-you-should-play-on-guitar')];
 const wonder = ['Hal Leonard · chords only', book('120862/stevie-wonder-guitar-chord-songbook')];
 const editions = [
-  ['The Girl from Ipanema', 'Getz/Gilberto · Compare João’s accompaniment in D♭ with our F study. Listen for the space between bass and chords.',
+  ['The Girl from Ipanema', 'Getz/Gilberto · Ours is João’s guitar on this record, in D♭. Listen for the space between bass and chords.',
     ['Getz/Gilberto · rhythm TAB', jazz('the-girl-from-ipanema-chords')],
     ['Hal Leonard · Latin play-along', book('700939/latin')],
     ['Philip Jackson · melody & diagrams', sheet('the-girl-from-ipanema-garota-de-ipanema-21391259')],
     ['Jobim · easy TAB', book('702236/best-of-antonio-carlos-jobim')], standards],
-  ['Fly Me to the Moon', 'Sinatra & Basie · Listen for the swing pulse. The built-in bossa study has a different accompaniment.',
+  ['Fly Me to the Moon', 'Sinatra & Basie · Listen for Freddie Green’s guitar: four strokes to the bar. Ours does the same.',
     ['Jazz Guitar · Sinatra chord lesson', jazz('fly-me-to-the-moon-chords')],
     ['Hamed Salehpour · solo fingerstyle', sheet('fly-me-to-the-moon-23174697')], standards],
   ['Isn’t She Lovely', 'Stevie Wonder · Songs in the Key of Life. Start with the shuffle lesson. The solo versions reinterpret the vocal line.',

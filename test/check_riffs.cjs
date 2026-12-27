@@ -17,6 +17,7 @@ for (const p of Object.values(RC.pieces)) {
       if (e.t + e.len > b.len + 1e-6) say('BAD', p, bi, e, `runs past the bar (${e.t}+${e.len} > ${b.len})`);
       seq.push({ e, bi, t: bi * b.len + e.t });
     });
+    b.ev.forEach(e => { if (e.early && (e.notes.length < 2 || e.t % p.spb === 0 || e.notes.some(n => e.t + n.len <= Math.ceil(e.t / p.spb) * p.spb))) say('BAD', p, bi, e, 'an early stroke has to be a chord just before a beat, and ring over it'); });
     b.ev.forEach((e, i) => { const n = b.ev[i + 1]; if (n && e.t + e.len > n.t && !e.notes.some(x => x.len >= 4)) say('BAD', p, bi, e, `length ${e.len} overlaps the next event`); });
   });
   const total = p.bars.length * p.bars[0].len;
@@ -67,11 +68,11 @@ for (const p of Object.values(RC.pieces)) {
   }
 }
 /* what stands above a chord has to be true: only notes that belong to it, with the third (or what replaces it) and the seventh in the hand */
-const TONES = { '': [0,4,7], m: [0,3,7], maj7: [0,4,7,11], m7: [0,3,7,10], m9: [0,2,3,7,10], m6: [0,3,7,9], m7b5: [0,3,6,10], 7: [0,4,7,10], 9: [0,2,4,7,10], 11: [0,2,5,7,10], 13: [0,2,4,7,9,10], '6/9': [0,2,4,7,9], '7b5': [0,4,6,10], '7b9': [0,1,4,7,10] };
+const TONES = { '': [0,4,7], m: [0,3,7], maj7: [0,4,7,11], m7: [0,3,7,10], m9: [0,2,3,7,10], 6: [0,4,7,9], m6: [0,3,7,9], m7b5: [0,3,6,10], 7: [0,4,7,10], 9: [0,2,4,7,10], 11: [0,2,5,7,10], 13: [0,2,4,7,9,10], '6/9': [0,2,4,7,9], '7b5': [0,4,6,10], '7b9': [0,1,4,7,10] };
 for (const id of RC.chords) {
-  const p = RC.pieces[id]; if (!p.idea || !p.why || p.notes.length !== 4) say('BAD', p, 0, null, 'words missing');
+  const p = RC.pieces[id], all = p.bars.flatMap((b, i) => b.ev.filter(e => !e.ghost).map(e => ({ e, at: RC.lands(p, i, e) }))); if (!p.idea || !p.why || p.notes.length !== 4) say('BAD', p, 0, null, 'words missing');
   p.bars.forEach((b, bi) => b.chords.forEach(([t, name, num], k) => {
-    const c = RC.chord(name), T = TONES[c.q] && TONES[c.q].concat((c.bass - c.root + 12) % 12), to = k + 1 < b.chords.length ? b.chords[k + 1][0] : b.len, mine = b.ev.filter(e => !e.ghost && e.t >= t && e.t < to && !(e.notes.length === 1 && e.t > t)); if (!T) return say('BAD', p, bi, null, 'no idea what a ' + name + ' is'); if (!num) say('BAD', p, bi, null, name + ' has no number'); if (!mine.length) return say('BAD', p, bi, null, name + ' is never played');
+    const c = RC.chord(name), T = TONES[c.q] && TONES[c.q].concat((c.bass - c.root + 12) % 12), to = k + 1 < b.chords.length ? b.chords[k + 1][0] : b.len, mine = all.filter(({ e, at }) => at[0] === bi && at[1] >= t && at[1] < to && !(e.notes.length === 1 && e.t > t)).map(x => x.e); if (!T) return say('BAD', p, bi, null, 'no idea what a ' + name + ' is'); if (!num) say('BAD', p, bi, null, name + ' has no number'); if (!mine.some(e => !e.early)) return say('BAD', p, bi, null, name + ' is never played');
     const have = new Set(mine.flatMap(e => e.notes).map(n => (RC.OPEN[n.s] + n.f - c.root + 120) % 12)); for (const d of have) if (!T.includes(d)) say('BAD', p, bi, null, `${PC[(d + c.root) % 12]} does not belong to ${name}`);
     const need = c.q === '11' ? [5, 10] : T.filter(d => [3, 4, 10, 11].includes(d)).concat(c.q === 'm6' ? [9] : []); for (const d of need) if (!have.has(d)) say('BAD', p, bi, null, `${name} without its ${PC[(d + c.root) % 12]}`);
     /* a grip held through both: the same chord is always the same grip within a bar */

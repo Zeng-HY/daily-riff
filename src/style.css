@@ -86,7 +86,7 @@ svg { display: block; } .ico svg { width: 28px; height: 28px; fill: none; stroke
 .ear { padding: 0 15px; } .ear svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; } .ear[aria-pressed=true] { box-shadow: 0 0 0 calc(var(--lv, 0) * 11px) rgb(248 240 222 / .32); } .ear[aria-pressed=true] rect { fill: currentColor; }
 .ctl { display: flex; align-items: center; gap: clamp(12px, 2.4vw, 32px); padding: 12px var(--side) calc(12px + env(safe-area-inset-bottom)); }
 #pp { width: 72px; height: 72px; border-radius: 50%; background: var(--paper); color: var(--dark); display: grid; place-items: center; flex: none; } #pp svg { width: 40px; height: 40px; fill: currentColor; } #pp .q, #pp[data-on=true] .p { display: none; } #pp[data-on=true] .q { display: block; }
-.tempo { display: flex; align-items: center; background: var(--deep); border-radius: 30px; padding: 4px; } #bpm { font-size: 30px; font-weight: 700; min-width: 2.1em; text-align: center; font-variant-numeric: tabular-nums; line-height: 1; }
+.tempo { display: flex; align-items: center; background: var(--deep); border-radius: 30px; padding: 4px; } #bpm { align-self: stretch; padding: 0; font-size: 30px; font-weight: 700; min-width: 2.1em; text-align: center; font-variant-numeric: tabular-nums; line-height: 1; }
 .who { display: flex; gap: 10px; margin-right: auto; } .tg { min-height: 52px; padding: 0 22px; border-radius: 26px; font-weight: 600; box-shadow: inset 0 0 0 2px currentColor; opacity: .8; } .tg[aria-pressed=true] { background: var(--ink); color: var(--dark); box-shadow: none; opacity: 1; }
 
 /* the tuner: the same wood, and one wire in the middle */

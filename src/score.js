@@ -9,7 +9,7 @@ const MOVES = RC.moveName = { change: 'Chord changes', jump: 'Jumps along the ne
 /* 'bar.step' -> {bar, t, kind, name} */
 RC.moves = function (p) {
   if (p.moves) return p.moves; const all = [], out = p.moves = new Map(); p.bars.forEach((b, i) => b.ev.forEach(e => { if (!e.ghost && e.notes.some(n => !n.x)) all.push({ bar: i, t: e.t, e, b }); }));
-  const chord = x => { let c = ''; for (const [at, name] of x.b.chords || []) if (at <= x.t || !c) c = name; return c; }, held = x => x.e.notes.filter(n => !n.x && n.f && n.fin !== 'T'), low = x => { const f = held(x).map(n => n.f); return f.length ? Math.min(...f) : 0; };
+  const chord = x => { const [i, t] = RC.lands(p, x.bar, x.e); let c = ''; for (const [at, name] of p.bars[i].chords || []) if (at <= t || !c) c = name; return c; }, held = x => x.e.notes.filter(n => !n.x && n.f && n.fin !== 'T'), low = x => { const f = held(x).map(n => n.f); return f.length ? Math.min(...f) : 0; };
   const hand = x => { const f = held(x).map(n => n.f - (+n.fin ? n.fin - 1 : 0)); return f.length ? Math.min(...f) : 0; }, last = {}, fret = {};
   for (let round = 0; round < 2; round++) all.forEach((x, k) => {                 /* twice: the first note follows on from the last one */
     const q = all[(k || all.length) - 1], ns = x.e.notes.filter(n => !n.x), slid = ns.find(n => n.leg === 's'), leg = ns.find(n => n.leg === 'h'), a = chord(q), b = chord(x), top = Math.max(...ns.map(n => n.f)), thumb = ns.find(n => n.fin === 'T'); let kind, name;
@@ -119,8 +119,8 @@ RC.met = function (st, s, ok, day) { s.last = day; if (!ok) { s.gap = 0; s.due =
 RC.drill = function (p, key) {
   const m = RC.moves(p).get(key), B = p.spb, bars = p.bars, line = []; let t = 0; for (const [i, b] of bars.entries()) { for (const e of b.ev) line.push({ t: t + e.t, bar: i, e }); t += b.len; }
   const real = line.filter(x => !x.e.ghost && x.e.notes.some(n => !n.x)), k = real.findIndex(x => x.bar === m.bar && x.e.t === m.t), me = real[k], q = real[(k || real.length) - 1], wrap = k ? 0 : t, gap = me.t + wrap - q.t;
-  const from = Math.floor(Math.max(me.t + wrap - Math.max(B, Math.min(gap, 4 * B)), 0) / B) * B, to = Math.min(from + (gap > 2 * B ? 5 : 4) * B, Math.floor((me.t + wrap) / B) * B + B * (me.e.len > B ? 2 : 1)), ev = [], chords = [], harm = [];
-  for (const w of [0, t]) for (const x of line) { const z = x.t + w; if (z >= from && z < to && ev.every(y => y.t !== z - from)) ev.push(Object.assign({}, x.e, { t: z - from, len: Math.min(x.e.len, to - z), key: x.bar + '.' + x.e.t, notes: x.e.notes.map(n => Object.assign({}, n, { len: Math.min(n.len, to - z) })) })); }
+  const from = Math.floor(Math.max(me.t + wrap - Math.max(B, Math.min(gap, 4 * B)), 0) / B) * B, to = Math.min(from + (gap > 2 * B ? 5 : 4) * B, Math.floor((me.t + wrap) / B) * B + B * (me.e.len > B || me.e.early ? 2 : 1)), ev = [], chords = [], harm = [];
+  for (const w of [0, t]) for (const x of line) { const z = x.t + w; if (z >= from && z < to && !(x.e.early && x !== me && z >= to - B) && ev.every(y => y.t !== z - from)) ev.push(Object.assign({}, x.e, { t: z - from, len: Math.min(x.e.len, to - z), key: x.bar + '.' + x.e.t, notes: x.e.notes.map(n => Object.assign({}, n, { len: Math.min(n.len, to - z) })) })); }
   /* the names of the chords it passes through */
   const name = (list, z) => { let i = 0, y = z % t; while (y >= bars[i].len) y -= bars[i++].len; let c = ''; for (const [a, n] of bars[i][list] || []) if (a <= y || !c) c = n; return c; };
   for (let z = from; z < to; z++) for (const [list, out] of [['chords', chords], ['harm', harm]]) { const c = name(list, z); if (c && (!out.length || out[out.length - 1][1] !== c)) out.push([z - from, c]); }

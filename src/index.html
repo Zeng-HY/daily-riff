@@ -46,7 +46,7 @@
   <footer class="foot"><div class="ctl">
     <button type="button" class="ico" id="prev" aria-label="Previous" hidden><svg viewBox="0 0 24 24"><path d="M18.5 6v12L9.5 12zM5.5 6v12"/></svg></button>
     <button type="button" id="pp" aria-label="Play"><svg viewBox="0 0 24 24"><path class="p" d="M8 5.2v13.6L19 12z"/><path class="q" d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg></button>
-    <div class="tempo" role="group" aria-label="Speed"><button type="button" class="ico" id="slower" aria-label="Slower"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><output id="bpm"></output><button type="button" class="ico" id="faster" aria-label="Faster"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button></div>
+    <div class="tempo" role="group" aria-label="Speed"><button type="button" class="ico" id="slower" aria-label="Slower"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><button type="button" id="bpm"></button><button type="button" class="ico" id="faster" aria-label="Faster"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button></div>
     <div class="who"><button type="button" class="tg" id="guide" aria-pressed="true">Guitar</button><button type="button" class="tg" id="band" aria-pressed="false">Band</button><button type="button" class="tg ear" id="ear" aria-pressed="false" aria-label="Listen to me play" hidden><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button></div>
     <p id="coach" role="status"></p><button type="button" class="line" id="next">Next</button><button type="button" class="line" id="daily">Practise this daily</button>
   </div><div id="ask" role="status" hidden></div></footer>
@@ -72,7 +72,7 @@
     <div id="lists"></div>
     <form id="add" class="paper" novalidate>
       <h2>Learn a real song</h2>
-      <p>Built-in riffs are studies. Add your own tab to practise a specific recording.</p>
+      <p>Add a tab, and it goes straight into your daily practice.</p>
       <details id="editions">
         <summary>Find a tab by recording</summary>
         <p class="tip">优先看伴奏版。展开 YouTube 说明栏找谱，部分需付费。视频谱可跟弹，PDF 仅供阅读。</p>
