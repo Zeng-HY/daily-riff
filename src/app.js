@@ -24,13 +24,15 @@ async function pull() {
 }
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-const P = new RC.Player(); P.setTune(st.tune); const take = new RC.Take(P), ear = new RC.Ear(P); if (document.body.dataset.sound) RC.kit.open(document.body.dataset.sound);
+const P = new RC.Player(); P.setTune(st.tune); const take = new RC.Take(P), ear = new RC.Ear(P); RC.ensureKit=()=>{if(document.body.dataset.sound&&!RC.kit.sets&&!RC.kit.opening)RC.kit.open(document.body.dataset.sound)};
+const personalStart=location.hash.startsWith('#room=')||location.hash.startsWith('#studio')||document.getElementById('myCourse')||(!location.hash&&(st.book||(()=>{try{return localStorage.getItem('daily-riff:studio:access')||localStorage.getItem('daily-riff:studio:book')}catch{return false}})()));
+if(!personalStart)RC.ensureKit();
 const neck = new RC.Neck($('neck'), { left: 62, right: 22 }), tab = new RC.Tab($('tab'), pickBar), map = new RC.Neck($('map'), { left: 92, right: 0, foot: 3 });
 const tuner = new RC.Tuner(P, $('pegs'));
 /* run: a session in progress; piece: what is on the neck; wait: the card or question being shown; seen: bars looked at while playing from memory */
 let run = null, piece = null, wait = null, hearing = '', back = 'home', dirty = true, busyTill = 0, lock = null; const seen = new Set();
 
-function show(page) { if (page !== 'riffs') $('original').pause(); for (const id of ['home', 'play', 'tuner', 'riffs', 'heard']) $(id).hidden = id !== page; scrollTo(0, 0); }
+function show(page) { if(page==='play'||page==='riffs')RC.ensureKit(); if (page !== 'riffs') $('original').pause(); for (const id of ['home', 'play', 'tuner', 'riffs', 'heard']) $(id).hidden = id !== page; scrollTo(0, 0); }
 const paint = style => { document.body.dataset.style = style; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = getComputedStyle(document.body).getPropertyValue('--body').trim(); };
 async function awake(on) { try { if (on && navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); else if (!on && lock) { await lock.release(); lock = null; } } catch (e) { lock = null; } }
 const seg = (box, val, set) => { [...box.querySelectorAll('button')].forEach(b => { const on = +b.value === val; b.setAttribute('aria-checked', on); b.onclick = () => set(+b.value); }); };
@@ -462,5 +464,5 @@ document.fonts && document.fonts.load('20px Accidentals', '♭').catch(() => {})
 document.fonts && document.fonts.ready.then(() => { map.board = neck.board = null; if (!$('home').hidden) drawMap(); dirty = true; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 RC.app = { show, paint, awake, P, take, ear, tuner, get score() { return score; }, get st() { return st; }, home, free, begin, step, next, goBack, jump, answer, state: () => ({ run, wait, on: P.on, piece: piece && piece.id, seen: [...seen], hearing }) };
-if (!opened()) { home(); if (st.book && !RC.bookNumber(location.hash)) songs(st.book.number); } pull(); requestAnimationFrame(frame);
+if (!opened()) { home(); if (!personalStart && st.book && !RC.bookNumber(location.hash)) songs(st.book.number); } pull(); requestAnimationFrame(frame);
 })();
