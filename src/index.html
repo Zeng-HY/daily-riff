@@ -15,12 +15,12 @@
 <link rel="manifest" href="app.webmanifest">
 <style>/*STYLE*/</style>
 </head>
-<body data-style="hendrix" data-sound="/*SOUND*/" data-book="/*BOOK*/">
+<body data-course="/*COURSE*/" data-style="hendrix" data-sound="/*SOUND*/" data-book="/*BOOK*/">
 
 <main id="home" hidden>
   <header class="top">
     <b class="logo">Daily Riff</b>
-    <button type="button" class="line" id="toTune">Tune</button><button type="button" class="line" id="toHeard" hidden>Progress</button><button type="button" class="line" id="toRiffs">All riffs</button>
+    <button type="button" id="courseOpen" class="line">课程</button><button type="button" class="line" id="toTune">Tune</button><button type="button" class="line" id="toHeard" hidden>Progress</button><button type="button" class="line" id="toRiffs">All riffs</button>
   </header>
   <div class="today">
     <div class="lead">
@@ -41,8 +41,8 @@
     <div class="ttl"><h1 id="pName"></h1><p id="pSet"></p></div>
     <nav id="steps" aria-label="Steps" hidden></nav><span id="left"></span><span id="meter"></span>
   </header>
-  <canvas id="neck" role="img" aria-label="Fretboard. Tap a fret to hear it."></canvas>
-  <div class="paper strip"><div id="tab"></div><div id="card" role="status" hidden></div></div>
+  <div class="neckRow"><aside id="hold" hidden></aside><canvas id="neck" role="img" aria-label="Fretboard. Tap a fret to hear it."></canvas>
+  </div><div class="paper strip"><div id="tab"></div><div id="card" role="status" hidden></div></div>
   <footer class="foot"><div class="ctl">
     <button type="button" class="ico" id="prev" aria-label="Previous" hidden><svg viewBox="0 0 24 24"><path d="M18.5 6v12L9.5 12zM5.5 6v12"/></svg></button>
     <button type="button" id="pp" aria-label="Play"><svg viewBox="0 0 24 24"><path class="p" d="M8 5.2v13.6L19 12z"/><path class="q" d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg></button>
@@ -113,6 +113,8 @@
   </div>
 </main>
 
+<main id="studio" hidden></main>
+<!--PERSONAL-->
 <script>/*SCRIPT*/</script>
 </body>
 </html>

@@ -8,6 +8,16 @@ A guitar coach for fifteen minutes a day, with a playable fretboard, made for an
 
 **Or from a PC at home:** double-click `Start Daily Riff.cmd`, then scan the square with the iPad. The tuner, the listening and the recorder need the web address: browsers only allow the microphone over https.
 
+## Song course
+
+The **课程** button opens a second practice view alongside the original room. **今天** plans a 5, 15 or 25 minute session. **整曲** links short phrases into sections, transition drills, longer runs, a full-speed performance and a separate-day memory check. **专项** teaches techniques through excerpts. **曲库** lets the player nominate an imported complete score. Only nominate full scores here. A partial import cannot prove mastery of the missing bars.
+
+Where a performance is available, listening and slow practice start with that performance. The player can switch to the synthesized part at the same position. The rhythm pass groups closely spaced strum attacks. The silent checks rely on the player's own judgement. Course history is local to the browser under daily-studio-1. The classic room retains its own history.
+
+- src/planner.js handles dependencies, tempo changes and spaced review. src/studio.js presents the course. src/grips.js draws shapes in both rooms.
+- Build the public app with `node build.cjs`. For a local self-contained edition, keep the private daily-riff.course.json in the sibling Daily-Riff-Course folder and run `python tools/private_course.py`. The result is Daily-Riff-Studio.html in the parent folder. Keep both the pack and the personal build private. The public build serves neither plaintext file. The #studio entry unlocks the separately encrypted course.bin with the existing book number. Only the encrypted response is cached. A pack picked manually in the web app lasts for that session.
+- Checks use `node --test test/studio-plan.cjs`, `node test/import.cjs`, then `python -X utf8 test/studio.py` and `python -X utf8 test/studio-days.py` with the personal edition present.
+
 ## The day
 
 One song and one set of chords in hand. Six steps, in this order:

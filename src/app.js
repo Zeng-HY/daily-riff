@@ -103,6 +103,7 @@ function put(S) {
   S.piece = RC.round(S.piece, S.a, S.b); const n = S.piece.bars.length, part = !!run && n > 2, near = n > 4 ? RC.compile(Object.assign({}, S.piece, { bars: S.piece.bars.slice(S.a, S.b + 1) })) : S.piece;   /* long songs: zoom to the part being practised */
   let lo = near.lo, hi = near.hi; if (S.yours) for (let i = S.a; i <= S.b; i++) for (let t = 0; t < S.piece.bars[i].len; t++) for (const m of RC.palette(S, i, t) || []) { lo = Math.min(lo, m.f); hi = Math.max(hi, m.f); }
   show('play'); piece = RC.pieces[S.id]; seen.clear(); paint(piece.style === 'warm' ? RC.pieces[RC.hand(st)[0]].style : piece.style); $('play').classList.toggle('four', (part ? S.b - S.a + 1 : n) > 2); if (run) Object.assign(S, { rounds: 0, time: S.time || 0, enough: false, hints: 0 }); coach(''); head();
+  RC.gripView.prepare(S.piece, S.a, S.b, S.cover);
   close(); score = null; due.clear(); ear.clear(); neck.ear = false; P.load(S.piece, Object.assign({}, S, { guide: !!S.guide, band: !!S.band, loops: S.take ? S.loops : 0 })); neck.range(lo, hi, piece.hand); neck.show(P.tl, piece.bare, S.cover ? seen : null); tab.show(S.piece, S.a, S.b, S.cover, part); tab.loose = S.yours === 'rhythm'; if (S.turns) tab.turn(S.turns[0]); dirty = true; controls();
 }
 /* the title first: it decides the height left for the tab */
@@ -261,7 +262,7 @@ function frame(t) {
   const pos = P.where(), S = run && run.set, say = t => { if ($('pSet').textContent !== t) $('pSet').textContent = t; };
   if (P.only && pos && pos.round >= P.only) { P.only = 0; P.setGuide(false); controls(); } if (score && pos && pos.round !== turnNow) { turnNow = pos.round; tab.hide(); }
   if (ear.on) $('ear').style.setProperty('--lv', Math.min(1, Math.sqrt(ear.level) * 1.8).toFixed(2)); if (coachTill && performance.now() > coachTill) { coachTill = 0; coach(''); coachTill = 0; }
-  if (pos || dirty || neck.taps.length || performance.now() < busyTill) { neck.draw(pos, P.p ? P.spStep : .1, S && S.yours ? offer(S, pos) : null); if (P.tl) tab.follow(P.tl, pos); dirty = false; }
+  if (pos || dirty || neck.taps.length || performance.now() < busyTill) { neck.draw(pos, P.p ? P.spStep : .1, S && S.yours ? offer(S, pos) : null); if (P.tl) { tab.follow(P.tl, pos); RC.gripView.follow(pos); } dirty = false; }
   if (score && !wait && !(S && S.ask === 'five') && score.right + score.wrong > 7) say(`${S ? sub(S) + ', ' : ''}${pct(score.share)} right`);
   if (!S) return; if (S.turns) tab.turn(S.turns[pos && pos.round > 0 ? pos.round % 2 : 0]); if (P.on && !wait) nudge(S, pos);
   if (S.ask === 'five' && !wait) { const n = Math.floor(S.rounds + Math.max(0, pos ? pos.round : 0)) + 1; say(`${S.title}, ${!score ? n > S.loops ? `${n} times` : `${n} of ${S.loops}` : P.only ? 'listen first' : `${score.run} in a row`}`); }
@@ -433,7 +434,7 @@ addEventListener('hashchange', () => { if (!opened() && RC.bookNumber(location.h
 /* a number opens the songs that are kept for it, on any device. Later ones turn up by themselves; what the player has removed stays away, until the number is typed again */
 async function songs(number, typed) {
   const file = document.body.dataset.book, B = st.book, had = B && B.number === number ? B.had : []; if (had.length) carry(number); if (had.length && B.file === file && !typed) return; let all;
-  try { if (!file) throw new Error('There are no songs behind numbers here.'); const r = await fetch(file).catch(() => null); if (!r || !r.ok) throw new Error('No connection. Try again when you are online.'); all = await RC.openBook(await r.arrayBuffer(), number); }
+  try { if (!file) throw new Error('There are no songs behind numbers here.'); const r = await fetch($('privateBook')?.textContent || file).catch(() => null); if (!r || !r.ok) throw new Error('No connection. Try again when you are online.'); all = await RC.openBook(await r.arrayBuffer(), number); }
   catch (e) { if (typed || !had.length) { if ($('play').hidden) riffs(); say(e.message, true); } return; }
   const mine = new Set(st.mine.map(m => m.id)), some = all.filter(p => typed || mine.has(p.id) || !had.includes(p.id)); for (const p of some) { const i = st.mine.findIndex(m => m.id === p.id); if (i < 0) st.mine.push(p); else st.mine[i] = p; RC.pieces[p.id] = RC.compile(p); }
   st.book = { number, file, had: all.map(p => p.id) }; if (typed) $('add').reset(); say(''); carry(number);
@@ -460,6 +461,6 @@ const fit = new ResizeObserver(() => { if (!$('home').hidden) drawMap(); if (!$(
 document.fonts && document.fonts.load('20px Accidentals', '♭').catch(() => {});                 /* the neck and the tuner are painted: a font nobody else has asked for yet would come too late */
 document.fonts && document.fonts.ready.then(() => { map.board = neck.board = null; if (!$('home').hidden) drawMap(); dirty = true; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-RC.app = { P, take, ear, tuner, get score() { return score; }, get st() { return st; }, home, free, begin, step, next, goBack, jump, answer, state: () => ({ run, wait, on: P.on, piece: piece && piece.id, seen: [...seen], hearing }) };
+RC.app = { show, paint, awake, P, take, ear, tuner, get score() { return score; }, get st() { return st; }, home, free, begin, step, next, goBack, jump, answer, state: () => ({ run, wait, on: P.on, piece: piece && piece.id, seen: [...seen], hearing }) };
 if (!opened()) { home(); if (st.book && !RC.bookNumber(location.hash)) songs(st.book.number); } pull(); requestAnimationFrame(frame);
 })();

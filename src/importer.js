@@ -142,11 +142,12 @@ function fromSong(o) {
    The file, made by tools/book.cjs: 16 bytes of salt, 12 bytes that are never used twice, then a list of songs like the one above, AES-256-GCM ---- */
 RC.BOOK = 6e5;                                               /* rounds from the digits to the key: a moment for the one who knows them, years for the one who guesses */
 RC.bookNumber = s => { const m = /^(?:\S*#)?\s*(\d(?:[ -]?\d){11})$/.exec(String(s).trim()); return m ? m[1].replace(/\D/g, '') : ''; };
-RC.openBook = async function (file, number) {
+RC.readLocked = async function (file, number) {
   const C = root.crypto && root.crypto.subtle, b = new Uint8Array(file); if (!C) throw new Error('Song numbers work only on the web address that starts with https.');
   const raw = await C.importKey('raw', new TextEncoder().encode(number), 'PBKDF2', false, ['deriveKey']), key = await C.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b.slice(0, 16), iterations: RC.BOOK }, raw, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   let text; try { text = await C.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28) }, key, b.slice(28)); } catch (e) { throw new Error('Nothing opens with that number. Check the twelve digits.'); }
-  return JSON.parse(new TextDecoder().decode(text)).map(fromSong);
+  return JSON.parse(new TextDecoder().decode(text));
 };
+RC.openBook = async (file,number) => (await RC.readLocked(file,number)).map(fromSong);
 if (typeof module !== 'undefined') module.exports = RC;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
