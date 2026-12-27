@@ -1,0 +1,4 @@
+progress.json
+test/out/
+test/samples/
+__pycache__/
