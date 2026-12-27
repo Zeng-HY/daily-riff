@@ -1,8 +1,8 @@
 /* Puts everything into dist/: one page, plus the recordings, the tab-file reader, icons and offline support. */
 const fs = require('fs'), path = require('path'), crypto = require('crypto'); const R = f => fs.readFileSync(path.join(__dirname, f), 'utf8'), D = path.join(__dirname, 'dist');
 fs.mkdirSync(path.join(D, 'vendor'), { recursive: true });
-const font = fs.readFileSync(path.join(__dirname, 'vendor/jost-latin.woff2')).toString('base64');
-const css = `@font-face{font-family:Jost;font-weight:400 700;font-display:swap;src:url(data:font/woff2;base64,${font}) format("woff2")}\n` + R('src/style.css');
+const font = f => fs.readFileSync(path.join(__dirname, 'vendor', f)).toString('base64');
+const css = `@font-face{font-family:Jost;font-weight:400 700;font-display:swap;src:url(data:font/woff2;base64,${font('jost-latin.woff2')}) format("woff2")}\n@font-face{font-family:Accidentals;src:url(data:font/woff2;base64,${font('accidentals.woff2')}) format("woff2")}\n` + R('src/style.css');
 const hash = x => crypto.createHash('sha256').update(x).digest('hex').slice(0, 10), pack = fs.readFileSync(path.join(__dirname, 'src/sound.bin')), sound = `sound-${hash(pack)}.bin`;
 for (const f of fs.readdirSync(D)) if (/^sound-.*\.bin$/.test(f) && f !== sound) fs.unlinkSync(path.join(D, f)); fs.writeFileSync(path.join(D, sound), pack);
 const js = ['riffs', 'sound', 'score', 'ear-model', 'ear', 'neck', 'tab', 'importer', 'take', 'tuner', 'app'].map(f => R(`src/${f}.js`)).join('\n'); if (/<\/script/i.test(js)) throw new Error('script would end early');

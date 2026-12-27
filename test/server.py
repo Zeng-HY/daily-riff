@@ -29,8 +29,8 @@ with sync_playwright() as pw:                               # Safari's engine; a
     b = pw.webkit.launch(); errs = []
     def fresh():
         pg = b.new_context(viewport=dict(width=1180, height=746), has_touch=True).new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None); pg.goto(U); pg.wait_for_timeout(500); return pg
-    a = fresh(); a.click('#mins button[value="5"]'); a.click('#toRiffs'); a.click('.open:has-text("Rooftop Pool")'); a.click('#daily'); a.wait_for_timeout(200); a.click('#close'); a.click('#fromRiffs')
-    c = fresh(); ok('progress outlives a wiped browser', 'Rooftop Pool' in c.inner_text('#hand') and c.get_attribute('#mins button[value="5"]', 'aria-checked') == 'true')
+    a = fresh(); a.click('#mins button[value="5"]'); a.click('#toRiffs'); a.click('.open:has-text("Just the Two of Us")'); a.click('#daily'); a.wait_for_timeout(200); a.click('#close'); a.click('#fromRiffs')
+    c = fresh(); ok('progress outlives a wiped browser', 'Just the Two of Us' in c.inner_text('#hand') and c.get_attribute('#mins button[value="5"]', 'aria-checked') == 'true')
     c.click('#mins button[value="25"]'); c.wait_for_timeout(200); a.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); a.wait_for_timeout(400); ok('the other device picks up the change', a.evaluate('RC.app.st.mins') == 25)
     ok('no script errors', not errs, '; '.join(errs)[:300]); errs.clear()
     pg = b.new_page(viewport=dict(width=1200, height=760)); pg.goto(U + '/connect'); pg.wait_for_timeout(400); shot = str(HERE / 'out/shots/connect.png'); pg.screenshot(path=shot); ok('the page on the PC shows a square a camera can read', cv2.QRCodeDetector().detectAndDecode(cv2.imread(shot))[0] == links[0])

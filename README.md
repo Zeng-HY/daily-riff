@@ -17,7 +17,7 @@ One song and one set of chords in hand. Six steps, in this order:
 | 1 Warm-up | 2 min | Tune the six strings, then one exercise that prepares today’s hardest move |
 | 2 From memory | 2 min | The song, no tab. Stuck: tap that bar, look, carry on |
 | 3 The hard spot | 4 min | Only what broke, slow enough for five clean in a row, then a little faster. Nothing broke: new bars, or more speed |
-| 4 Chords | 3 min | A short riff over changes worth knowing, with the name and the number above every chord |
+| 4 Chords | 3 min | A short riff over the changes of a well-known tune, with the name and the number above every chord |
 | 5 Make it yours | 3 min | The same material with your own rhythm, ending or line |
 | 6 One take | 1 min | Once, no stopping. Listen back, pick one spot for tomorrow |
 
@@ -26,6 +26,22 @@ Nothing moves on by itself. A set goes round until you tap Next, the button next
 A riff is yours after three practice days running: first try, no tab, full speed, with the band. Then the next one starts, and the old one comes back after 3 days, a week and three weeks.
 
 ![Playing](preview/playing.png)
+
+## The chords
+
+A new one every four to six days. Each has one rhythm, a few grips and one idea to take along.
+
+| Tune | Changes | The idea |
+|---|---|---|
+| The Girl from Ipanema | Fmaj7 G13 Gm7 G♭7♭5 | bossa nova with the thumb on one and three; G♭7 stands in for C7 |
+| Night Bus (ours) | Fmaj7 Em7 Dm7 Cmaj7 | IV iii ii I, walking down the scale |
+| Autumn Leaves | Cm7 F7 B♭maj7 E♭maj7 Am7♭5 D7 Gm6 | the same ii V, home to major and home to minor |
+| Just the Two of Us | Fmaj7 E7 Am7 Gm7 C9 | two dominants, each pulling to the next chord |
+| Blue Bossa | Cm7 Fm7 Dm7♭5 G7, E♭m7 A♭7 D♭maj7 | a ii V I moved up a half step; the thumb on every beat |
+| Plastic Love, verse | Gm9 C7♭9 Am7 Dm7 | ii V iii vi, which never gets home |
+| Fly Me to the Moon | Am7 Dm7 G7 Cmaj7 Fmaj7 Bm7♭5 E7 | the circle of fifths, two chords to a bar |
+| Stay With Me, chorus | B♭maj7 Am7 A7 Dm Dm/C♯ Dm/C Dm/B Gm7 C11 | one voice falling through a chord that stays |
+| Satin Doll | Dm9 G13, Em9 A13, Am7 D9, A♭m7 D♭9, C6/9 | one pair moved around the neck, the second chord early |
 
 ## The tuner and the listening
 
@@ -66,7 +82,7 @@ Checks, a few minutes in all:
 - in a browser: `python test/flow.py` clicks through everything; `test/listen.py` has a made-up player with a guitar of its own (`test/robot.js`) play into the microphone; `test/sound.py` measures every exercise; `test/tabs.py` looks for numbers that touch, at every size; `test/shots.py wide=1180x746 tall=820x1106 phone=390x844` takes pictures; `test/server.py`, `test/online.py`
 - `test/ear.py`: every exercise through the listener, faster than life. It wants the whole machine, so do not run it next to the others
 
-All exercises are original. Do not add transcriptions of real songs to `src/`; those come in through the import and stay in the player's own progress.
+All exercises are original. The chord riffs use the changes of the tunes they are named after and nothing else: rhythm and grips are ours, and no melody is in them. Do not add transcriptions of real songs to `src/`; those come in through the import and stay in the player's own progress.
 
 ## The recordings
 
@@ -81,4 +97,4 @@ All exercises are original. Do not add transcriptions of real songs to `src/`; t
 
 The trained part of the listening learned from the single notes in `fsbs/` and `emily/`, and from the microphone recordings of [GuitarSet](https://zenodo.org/records/3371780) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): Q. Xi, R. Bittner, J. Pauwels, X. Ye and J. P. Bello, “GuitarSet: A Dataset for Guitar Transcription”, ISMIR 2018. They were changed for it: amplified, equalised, detuned, mixed with noise and drums. No audio from it is in this project. How: `tools/ear/make.py`, `feat.cjs`, `train.py`, `pack.cjs`; `exam.cjs` measures the result.
 
-`vendor/`: alphaTab 1.8.2 (MPL-2.0) reads the tab files, Jost (OFL) is the typeface.
+`vendor/`: alphaTab 1.8.2 (MPL-2.0) reads the tab files, Jost (OFL) is the typeface. It has no ♭ and ♯; those two are ours, drawn by `tools/accidentals.py`.

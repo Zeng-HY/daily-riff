@@ -59,7 +59,7 @@ class Neck {
     const g = this.g, R = this.R * k; g.globalAlpha = alpha; g.beginPath(); g.arc(x, y, R, 0, 7);
     if (hollow) { g.fillStyle = 'rgba(28,17,12,.72)'; g.fill(); g.lineWidth = Math.max(2.5, this.R * .14); g.strokeStyle = col; g.stroke(); }
     else { g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 8; g.shadowOffsetY = 2; g.fillStyle = col; g.fill(); g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0; }
-    if (label !== '' && label !== undefined) { g.fillStyle = hollow ? col : INK; g.font = `700 ${Math.round(R * 1.12)}px Jost, Futura, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, x, y + R * .06); }
+    if (label !== '' && label !== undefined) { g.fillStyle = hollow ? col : INK; g.font = `700 ${Math.round(R * 1.12)}px Jost, Accidentals, Futura, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, x, y + R * .06); }
     g.globalAlpha = 1;
   }
   /* bare: a tab without fingers shows frets instead; peek: null, or the only bars that may be seen (playing from memory) */
@@ -85,11 +85,12 @@ class Neck {
     if (this.tl) {
       const seen = new Set(), L = this.tl.len, col = n => FINGER[this.bare ? '' : n.fin];
       for (const e of ev) for (const n of e.notes) { if (n.x) continue; const k = n.s + '.' + n.f; if (seen.has(k)) continue; seen.add(k); g.globalAlpha = .34; g.fillStyle = col(n); g.beginPath(); g.arc(this.spot(n.f), this.Y(n.s), Math.max(4, this.R * .24), 0, 7); g.fill(); g.globalAlpha = 1; }
-      const step = pos ? pos.step : -.001, ahead = Math.max(2, Math.min(8, .95 / spStep));
+      const step = pos ? pos.step : -.001, first = pos ? null : ev.find(e => !e.ghost), ahead = pos ? Math.max(2, Math.min(8, .95 / spStep)) : 1 + (first ? first.step : 0);      /* standing still, it shows what comes first */
       const coming = [];
       if (offer) for (const n of offer.notes) this.dot(this.spot(n.f), this.Y(n.s), n.fin === undefined ? '#F6EFDD' : col(n), n.fin === undefined ? '' : this.label(n), n.home ? .74 : .56, offer.soft ? .3 : 1, !n.home);
-      for (const e of ev) { if (e.ghost) continue; for (const st of [e.step, e.step + L]) if (st > step && st - step <= (pos ? ahead : 1)) coming.push([st - step, e]); }
-      coming.sort((a, b) => a[0] - b[0]);
+      for (const e of ev) { if (e.ghost) continue; for (const st of [e.step, e.step + L]) if (st > step && st - step <= ahead + (pos ? 2 : 0)) coming.push([st - step, e]); }
+      coming.sort((a, b) => a[0] - b[0]);      /* a bass note that opens a chord brings the whole grip along: the hand has to be there at once */
+      while (coming.length && coming[coming.length - 1][0] > ahead && !(coming.length === 2 && coming[0][0] <= ahead && coming[0][1].notes.length === 1 && coming[1][1].notes.length > 2)) coming.pop();
       const live = new Set();
       if (pos) for (const e of ev) for (const n of e.notes) if (!n.x && step >= n.start && step < n.end) live.add(n.s + '.' + n.f);
       coming.slice(0, 2).reverse().forEach(([d, e], i, all) => { const first = i === all.length - 1, a = first ? 1 : .42;
@@ -106,7 +107,7 @@ class Neck {
           this.dot(x, y, col(n), this.label(n), pop, 1 - gone, n.f === 0); } }
       for (const q of lit.values()) shine.push({ q, x: this.spot(q.n.f), y: this.Y(q.n.s) }); this.shine(shine, now);
       if (this.hand) this.pick(pos, step);
-      if (pos && pos.lead) { g.globalAlpha = .94; g.fillStyle = '#F6EFDD'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 24; g.font = `700 ${Math.round((this.bot - this.top) * .62)}px Jost, Futura, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(pos.lead, this.w / 2, (this.top + this.bot) / 2 + 6); g.shadowBlur = 0; g.shadowColor = 'transparent'; g.globalAlpha = 1; }
+      if (pos && pos.lead) { g.globalAlpha = .94; g.fillStyle = '#F6EFDD'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 24; g.font = `700 ${Math.round((this.bot - this.top) * .62)}px Jost, Accidentals, Futura, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(pos.lead, this.w / 2, (this.top + this.bot) / 2 + 6); g.shadowBlur = 0; g.shadowColor = 'transparent'; g.globalAlpha = 1; }
     }
     this.taps = this.taps.filter(t => now - t.t < 1.3);
     for (const t of this.taps) this.dot(this.spot(t.f), this.Y(t.s), '#F6EFDD', t.name, 1, Math.min(1, (1.3 - (now - t.t)) * 2));

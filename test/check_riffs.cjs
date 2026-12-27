@@ -66,5 +66,17 @@ for (const p of Object.values(RC.pieces)) {
     for (const n of e.notes) { if (last[n.s]) last[n.s].end = Math.min(last[n.s].end, T); last[n.s] = { ...n, end: T + n.len }; }
   }
 }
+/* what stands above a chord has to be true: only notes that belong to it, with the third (or what replaces it) and the seventh in the hand */
+const TONES = { '': [0,4,7], m: [0,3,7], maj7: [0,4,7,11], m7: [0,3,7,10], m9: [0,2,3,7,10], m6: [0,3,7,9], m7b5: [0,3,6,10], 7: [0,4,7,10], 9: [0,2,4,7,10], 11: [0,2,5,7,10], 13: [0,2,4,7,9,10], '6/9': [0,2,4,7,9], '7b5': [0,4,6,10], '7b9': [0,1,4,7,10] };
+for (const id of RC.chords) {
+  const p = RC.pieces[id]; if (!p.idea || !p.why || p.notes.length !== 4) say('BAD', p, 0, null, 'words missing');
+  p.bars.forEach((b, bi) => b.chords.forEach(([t, name, num], k) => {
+    const c = RC.chord(name), T = TONES[c.q] && TONES[c.q].concat((c.bass - c.root + 12) % 12), to = k + 1 < b.chords.length ? b.chords[k + 1][0] : b.len, mine = b.ev.filter(e => !e.ghost && e.t >= t && e.t < to && !(e.notes.length === 1 && e.t > t)); if (!T) return say('BAD', p, bi, null, 'no idea what a ' + name + ' is'); if (!num) say('BAD', p, bi, null, name + ' has no number'); if (!mine.length) return say('BAD', p, bi, null, name + ' is never played');
+    const have = new Set(mine.flatMap(e => e.notes).map(n => (RC.OPEN[n.s] + n.f - c.root + 120) % 12)); for (const d of have) if (!T.includes(d)) say('BAD', p, bi, null, `${PC[(d + c.root) % 12]} does not belong to ${name}`);
+    const need = c.q === '11' ? [5, 10] : T.filter(d => [3, 4, 10, 11].includes(d)).concat(c.q === 'm6' ? [9] : []); for (const d of need) if (!have.has(d)) say('BAD', p, bi, null, `${name} without its ${PC[(d + c.root) % 12]}`);
+    /* a grip held through both: the same chord is always the same grip within a bar */
+    const first = new Map(); for (const e of mine) for (const n of e.notes) { if (first.has(n.s) && first.get(n.s) !== n.f) say('BAD', p, bi, e, `${name}: two notes on one string`); first.set(n.s, n.f); }
+  }));
+}
 console.log(`${Object.keys(RC.pieces).length} exercises, ${bad} errors, ${warn} warnings`);
 process.exit(bad ? 1 : 0);

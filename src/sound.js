@@ -87,6 +87,7 @@ const HITS = {
   open: [.3, (t, r, h, hh) => hh * .42 * Math.exp(-t * 14)],
   foot: [.06, (t, r, h, hh) => hh * .3 * Math.exp(-t * 60)],
   ride: [1.1, (t, r, h, hh) => (Math.sin(TAU * 3140 * t) + Math.sin(TAU * 4387 * t) * .8 + Math.sin(TAU * 5813 * t) * .7 + Math.sin(TAU * 7411 * t) * .5) * .07 * Math.exp(-t * 5) + hh * .22 * Math.exp(-t * 34)],
+  rim: [.1, (t, r, h) => (Math.sin(TAU * 1680 * t) * .55 + Math.sin(TAU * 790 * t) * .5) * Math.exp(-t * 85) + h * .5 * Math.exp(-t * 320)],
   click: [.05, t => Math.sin(TAU * 1500 * t) * Math.exp(-t * 95) * .7],
   tick: [.05, t => Math.sin(TAU * 1050 * t) * Math.exp(-t * 95) * .5]
 };
@@ -96,12 +97,13 @@ const BANDS = {
   rock: { kick: 'X.....x.x.......', snare: '....X.......X...', hat: 'x.o.X.o.x.o.X.o.', bass: [[0, 0, 2], [2, 0, 2], [6, 0, 2], [8, 0, 4], [14, 7, 2]] },
   city: { kick: 'X......ox.x.....', snare: '....X.......X...', ghost: '.........o......', hat: 'ooxoooxoooxooo..', open: '..............x.', bass: [[0, 0, 3], [3, 12, 1], [6, 0, 1], [7, 12, 1], [8, 0, 2], [10, 7, 1], [11, 12, 1], [14, 'to', 2]], keys: [[0, 6, .8], [10, 4, .55]] },
   jazz: { ride: 'x...X.o.x...X.o.', foot: '....x.......x...', bass: [[0, 0, 4], [4, '3', 4], [8, 7, 4], [12, 'to', 4]], keys: [[0, 3, .5], [6, 3, .6]] },
+  bossa: { kick: 'o..oo..oo..oo..o', rim: 'x..x..x...x..x..', hat: 'xoxoxoxoxoxoxoxo', bass: [[0, 0, 3], [3, 7, 1], [4, 7, 3], [7, 0, 1], [8, 0, 3], [11, 7, 1], [12, 7, 3], [15, 'to', 1]], keys: [[0, 8, .4], [8, 8, .4]] },
   blues: { kick: 'X....ox.....', snare: '...X.....X..', hat: 'xooxooxooxoo', bass: [[0, 0, 3], [3, 7, 2], [5, 9, 1], [6, 12, 3], [9, 7, 3]], keys: [[0, 12, .5]] },
   funk: { kick: 'X.x....o..x.....', snare: '....X.......X...', ghost: '.......o.o.....o', hat: 'xoxoXoxoxoxoXoxo', bass: [[0, 0, 2], [3, 12, 1], [6, 10, 1], [7, 12, 1], [10, 0, 1], [11, 0, 1], [14, 10, 1], [15, 11, 1]] },
   beat: { kick: 'X.......x.......', snare: '....X.......X...', hat: 'x.o.x.o.x.o.x.o.' }
 };
-const HOW = { X: .96, x: .8, o: .52 }, VOL = { kick: .5, snare: .5, ghost: .5, hat: .22, open: .2, foot: .16, ride: .24 };
-const KEYS = { maj7: [4, 7, 11, 14], m7: [3, 7, 10, 12], 7: [4, 7, 10, 12], 9: [4, 7, 10, 14], 13: [4, 9, 10, 14], '6/9': [4, 7, 9, 14], '7#9': [4, 10, 15] };
+const HOW = { X: .96, x: .8, o: .52 }, VOL = { kick: .5, snare: .5, ghost: .5, rim: .27, hat: .22, open: .2, foot: .16, ride: .24 };
+const KEYS = { '': [4, 7, 12], m: [3, 7, 12], maj7: [4, 7, 11, 14], m7: [3, 7, 10, 12], m9: [3, 7, 10, 14], m6: [3, 7, 9, 12], m7b5: [3, 6, 10, 12], 7: [4, 7, 10, 12], 9: [4, 7, 10, 14], 11: [5, 7, 10, 14], 13: [4, 9, 10, 14], 6: [4, 7, 9, 12], '6/9': [4, 7, 9, 14], '7#9': [4, 10, 15], '7b9': [4, 7, 10, 13], '7b5': [4, 6, 10, 12] };
 
 /* ---------- timeline of a loop: what happens at which step ---------- */
 RC.timeline = function (p, a, b) {
@@ -129,19 +131,24 @@ RC.timeline = function (p, a, b) {
       for (const d of Object.keys(HITS)) if (band[d]) for (const w of again) [...band[d]].forEach((c, z) => { const s = z + w; if (c !== '.' && s < bar.len) items.push({ t: t0 + s, k: 'd', d, v: HOW[c], not: roll && s >= at0 && d !== 'kick' }); });
       if (roll) (p.spb === 3 ? [.6, .75, .95] : [.55, .5, .75, .95]).forEach((v, k) => items.push({ t: t0 + at0 + k, k: 'd', d: 'snare', v, only: true }));
       if (bar.harm.length) {
-      const at = s => { let h = bar.harm[0]; for (const x of bar.harm) if (x[0] <= s) h = x; return RC.chord(h[1]); };
+      const at = s => { let h = bar.harm[0]; for (const x of bar.harm) if (x[0] <= s) h = x; return h; };
       const nextBar = p.bars[i === b ? a : i + 1], next = RC.chord((nextBar.harm[0] || bar.harm[0])[1]);
       const low = r => { let m = 24 + r; while (m < 28) m += 12; return m; };
       if (p.bassRiff && bar.ev.length) for (const e of bar.ev) {
         const n = e.notes[0]; if (e.ghost) continue;
         items.push({ t: t0 + e.t, k: 'b', m: e.notes.length > 2 ? 28 : RC.OPEN[n.s] + n.f - 12, len: e.len, v: e.v === undefined ? .8 : e.v });
-      } else for (const w of again) for (const [z, deg, long] of band.bass || []) {
-        const s = z + w, len = Math.min(long, bar.len - s); if (len <= 0) continue; const c = at(s), r = low(c.root), minor = c.q[0] === 'm' && !c.q.startsWith('maj');
-        let m = deg === 'to' ? (() => { const g = low(next.root); return g + (g > r ? -1 : 1); })() : r + (deg === '3' ? (minor ? 3 : 4) : deg);
-        if (m > 50) m -= 12; items.push({ t: t0 + s, k: 'b', m, len, v: s === 0 ? .92 : s % p.spb ? .7 : .8 });
+      } else if (band.bass) {
+        /* a new chord is announced by its lowest note. When the chords come faster than two to a bar, there is time for nothing else */
+        const line = bar.harm.length > 2 ? bar.harm.map((h, k) => [h[0], 0, (k + 1 < bar.harm.length ? bar.harm[k + 1][0] : bar.len) - h[0]]) : again.flatMap(w => band.bass.map(([z, deg, long]) => [z + w, deg, long])); let was = null;
+        for (const [s, plan, long] of line) {
+          const len = Math.min(long, bar.len - s); if (len <= 0) continue; const h = at(s), c = RC.chord(h[1]), r = low(c.bass), minor = c.q[0] === 'm' && !c.q.startsWith('maj');
+          const deg = plan === 'to' || plan === 12 ? plan : h !== was || c.bass !== c.root ? 0 : plan === 7 && /b5/.test(c.q) ? 6 : plan === '3' ? (minor ? 3 : 4) : plan; was = h;
+          let m = deg === 'to' ? (() => { const g = low(next.bass); return g + (g > r ? -1 : 1); })() : r + deg;
+          if (m > 50) m -= 12; items.push({ t: t0 + s, k: 'b', m, len, v: s === 0 ? .92 : s % p.spb ? .7 : .8 });
+        }
       }
       for (const w of again) for (const [z, long, v] of band.keys || []) {
-        const s = z + w, len = Math.min(long, bar.len - s); if (len <= 0) continue; const c = at(s), iv = KEYS[c.q]; if (iv) items.push({ t: t0 + s, k: 'k', ms: iv.map(x => { let m = 48 + c.root + x; while (m > 71) m -= 12; while (m < 57) m += 12; return m; }), len, v });
+        const s = z + w, len = Math.min(long, bar.len - s); if (len <= 0) continue; const c = RC.chord(at(s)[1]), iv = KEYS[c.q]; if (iv) items.push({ t: t0 + s, k: 'k', ms: iv.map(x => { let m = 48 + c.root + x; while (m > 71) m -= 12; while (m < 57) m += 12; return m; }), len, v });
       }
       }
     }

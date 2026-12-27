@@ -11,7 +11,10 @@ const cases = [
   ['one finger, two frets', "2 ^B5:4 2; 2& ^B3:1 2; 3 E3:T 8", "2 ^B5:2 2; 2& ^B3:1 2; 3 E3:T 8"],
   ['fingers crossed', '2 D7:3 2; 2& G5:1 2; 3 B6:2 2', '2 D7:3 2; 2& G5:1 2; 3 B6:2+e5:3 2'],
   ['huge stretch', "bar('Fmaj7', strum(POOL, same('D3:1+G5:3+B5:3+e5:3')))", "bar('Fmaj7', strum(POOL, same('D3:1+G5:3+B5:3+e8:4')))"],
-  ['impossible jump', "3 B3:1~ 8'", "3 B3:1 2; 3& B15:1 2'"]];
+  ['impossible jump', "3 B3:1~ 8'", "3 B3:1 2; 3& B15:1 2'"],
+  ['wrong chord name', "bar('F7', SWAY(", "bar('Fm7', SWAY("],
+  ['chord one fret off', "A8:2+D7:1+G8:4", "A8:2+D8:3+G8:4"],
+  ['chord without its seventh', "'E8:2+D8:3+G8:4'", "'E8:2+G8:4+B8:4'"]];
 let miss = 0;
 for (const [name, a, b] of cases) {
   if (!src.includes(a)) { console.log('NOT FOUND in source:', name); miss++; continue; }

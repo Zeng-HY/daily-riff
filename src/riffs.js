@@ -70,7 +70,8 @@ function bar(chords, text, bass, len) {
   };
 }
 RC.bar = bar;
-const strum = (pattern, grips) => pattern.replace(/\b([PQ])\b/g, (_, k) => grips[k]);
+const tip = (text, b) => spb => Object.assign(b(spb), { tip: text });                                    /* one thing worth knowing about this bar */
+const strum = (pattern, grips) => pattern.replace(/\b([PQRS])\b/g, (_, k) => grips[k]);
 const later = (text, by) => text.replace(/([EADGBe])(\d+)/g, (_, s, f) => s + (+f + by));     /* the same thing, higher up the neck */
 
 /* ---------- Castles steps: the skills inside the song, in the order they lean on each other ---------- */
@@ -248,8 +249,32 @@ const RIFFS = [
     'Keep the strum small, just the middle strings. Big arms are slow arms.'] }];
 RIFFS.forEach(p => p.kind = 'riff');
 
-/* ---------- Chords: short comping riffs over changes worth knowing by heart. Only the changes are borrowed, never a melody ---------- */
+/* ---------- Chords: short comping riffs over the changes of tunes worth knowing. Only the changes are borrowed; the rhythm and the grips are ours, and no melody is in here ---------- */
+/* bossa nova: the thumb has the bass, three fingers have the chord. One bar here is two bars of the tune */
+const pluck = g => { const [low, ...top] = g.split('+'); return [low, top.join('+')]; };
+const bossa = (p, q) => { const [b, c] = pluck(p), [d, e] = pluck(q || p); return `1 ${b}=8+${c} 3; 1a ${c} 3; 2& ${c} 2; 3 ${d}=8 2; 3& ${e} 3; 4e ${e} 3`; };
+/* the same with the thumb on every beat */
+const pulse = (p, q) => { const [b, c] = pluck(p), [d, e] = pluck(q || p), ring = g => g.replace(/\+|$/g, '=3$&'); return `1 ${b}=4+${c} 3; 1a ${ring(c)} 1; 2 ${b}=4 2; 2& ${c} 2; 3 ${d}=4 2; 3& ${ring(e)} 2; 4 ${d}=4 1; 4e ${e} 3`; };
+const SWAY = g => `1 ${g} 6; 2& ${g} 2`;
+const PUSH = (p, q) => `1 ${p} 4; 2 <x 2; 2& >${q} 5; 4 <x 2`;
+const OFFBEAT = '1 <x 1; 1e x 1; 1& >P 2; 2 >x 1; 2e x 1; 2& >P 2; 3 x 1; 3e x 1; 3& >P 1; 3a P 1; 4 >x 1; 4e P 1; 4& x 1; 4a <x 1';
+const LATE = '1 >P 2; 1& x 1; 1a P 1; 2 >x 1; 2e x 1; 2& P 2; 3 >Q 2; 3& x 1; 3a Q 1; 4 >x 1; 4e x 1; 4& Q 1; 4a x 1';
+const FALL = '1 >P 3; 1a x 1; 2 >Q 3; 2a x 1; 3 >R 3; 3a x 1; 4 >S 2; 4& <x 1; 4a <x 1';
+const G7 = 'E3:1+D3:1+G4:2+B3:1', A7S = 'E5:2+D5:3+G5:3+B5:3', D7B5 = 'A5:1+D6:3+G5:2+B6:4';
+
 const CHORDS = [
+{ id: 'h1', title: 'The Girl from Ipanema', key: 'F', style: 'bossa', band: 'bossa', tone: 'jazz', bpm: [50, 68], hand: 0, hard: 2,
+  bars: [
+    bar('Fmaj7', bossa('E1:1+D2:3+G2:4+B1:2')),
+    bar('G13', bossa('E3:1+D3:2+G4:3+B5:4')),
+    tip('From Gm7 to G♭7♭5 the note on the G string stays. The others drop a fret or two.', bar('Gm7 3:Gb7b5', bossa('E3:2+D3:3+G3:3+B3:3', 'E2:2+D2:3+G3:4+B1:1'))),
+    bar('Fmaj7 3:Gb7b5', bossa('E1:1+D2:3+G2:4+B1:2', 'E2:2+D2:3+G3:4+B1:1'))],
+  why: 'The chords of the first eight bars, on a simple bossa nova rhythm. One bar here is two of the tune.',
+  idea: 'G♭7♭5 stands in for C7, so the bass slides home one fret at a time: G, G♭, F.',
+  notes: ['Thumb on the low string, three fingers on the D, G and B strings. No pick.',
+    'Say it first: one, a, and, three, and, e. The thumb has one and three, the fingers have everything except three.',
+    'The thumb never hurries. Think of it as somebody walking on the beach.',
+    'Let go of the strings for a moment before each new chord. The short silence is part of the groove.'] },
 { id: 'r2', title: 'Night Bus', key: 'C', style: 'city', band: 'city', tone: 'city', bpm: [72, 104], hand: 16, hard: 1,
   bars: [
     bar('Fmaj7', strum(NIGHT, same('D10:2+G9:1+B10:3'))),
@@ -257,21 +282,107 @@ const CHORDS = [
     bar('Dm7', strum(NIGHT, same('D7:3+G5:1+B6:2'))),
     bar('Cmaj7', strum(NIGHT, same('D5:2+G4:1+B5:3')))],
   why: 'City Pop rhythm guitar: small chords, light hand, lots of air.',
+  idea: 'IV, iii, ii, I: four chords of one key, walking down the scale.',
   notes: ['Three strings only. Get the strum on the first chord. The other three are the same strum, lower down.',
     'On an X, touch the strings but don’t press. If a note rings, that is too much pressure.',
     'Play lighter than you think. The band carries the weight and you are the sparkle.',
     'Change chords during the two X strokes at the end of each bar.'] },
-{ id: 'r5', title: 'Rooftop Pool', key: 'C', style: 'city', band: 'city', tone: 'city', bpm: [72, 104], hand: 16, hard: 3,
+{ id: 'h2', title: 'Autumn Leaves', key: 'Bb', style: 'jazz', band: 'jazz', tone: 'jazz', bpm: [66, 116], hand: 8, hard: 2, swing: [2, .63],
+  bars: [
+    bar('Cm7', SWAY('E8:2+D8:3+G8:4')),
+    bar('F7', SWAY('A8:2+D7:1+G8:4')),
+    bar('Bbmaj7', SWAY('E6:2+D7:3+G7:4')),
+    tip('From B♭maj7 to E♭maj7 the little finger stays on the G string.', bar('Ebmaj7', SWAY('A6:2+D5:1+G7:4'))),
+    tip('Am7♭5 to D7 is the move you know from Cm7 to F7: the little finger stays, the D string drops one fret.', bar('Am7b5=ii', SWAY('E5:2+D5:3+G5:4+B4:1'))),
+    bar('D7=V', SWAY('A5:2+D4:1+G5:4')),
+    bar('Gm6=i', SWAY('E3:2+D2:1+G3:3')),
+    tip('The last bar walks back to the top on the low string: G, A, B♭, B, and there is C.', bar('Gm6=i', '1 E3:2+D2:1+G3:3 4; 2 E5:3 4; 3 E6:4 4; 4 E7:1 4'))],
+  why: 'The changes everybody knows at a jam session, with three notes to a chord.',
+  idea: 'The same ii V twice: the first one goes home to B♭ major, the second to G minor.',
+  notes: ['From Cm7 to F7 the little finger stays, the D string drops one fret, and the bass goes one string over.',
+    'Two strokes to a bar: a long one on the beat, a short one just before beat three. Then you have two beats to move.',
+    'Lay the second stroke back a little. If it feels early, it is.',
+    'The notes on the D and G strings are the third and the seventh. They make each chord what it is.'] },
+{ id: 'r5', title: 'Just the Two of Us', key: 'C', style: 'city', band: 'city', tone: 'city', bpm: [72, 104], hand: 16, hard: 3,
   bars: [
     bar('Fmaj7', strum(POOL, same('D3:1+G5:3+B5:3+e5:3'))),
     bar('E7', strum(POOL, same('D2:1+G4:3+B3:2+e4:4'))),
     bar('Am7', strum(POOL, same('D5:1+G5:1+B5:1+e5:1'))),
-    bar('Gm7 3&:C9', strum(POOL, { P: 'D3:1+G3:1+B3:1+e3:1', Q: 'D2:1+G3:3+B3:3+e3:3' }))],
-  why: 'The change behind a lot of City Pop: five chords, all inside four frets.',
+    tip('Gm7 is Am7 two frets lower. From there to C9 only one note moves: the D string drops one fret.', bar('Gm7 3&:C9', strum(POOL, { P: 'D3:1+G3:1+B3:1+e3:1', Q: 'D2:1+G3:3+B3:3+e3:3' })))],
+  why: 'Five chords, all inside four frets. The same change is behind a lot of City Pop.',
+  idea: 'E7 pulls to Am7. Then Gm7 and C9 pull back to Fmaj7, and round it goes.',
   notes: ['Learn the grips without strumming. Press, lift, press again, until the hand finds each one by itself.',
     'Move only the fingers that have to move.',
     'Let the first chord of each bar bloom, then keep everything after it short.',
-    'Gm7 to C9 comes quickly. Think of the pair as one gesture.'] }];
+    'Gm7 to C9 comes quickly. Think of the pair as one gesture.'] },
+{ id: 'h3', title: 'Blue Bossa', key: 'Cm', style: 'bossa', band: 'bossa', tone: 'jazz', bpm: [50, 70], hand: 0, hard: 3,
+  bars: [
+    bar('Cm7', pulse('A3:1+D5:3+G3:1+B4:2')),
+    bar('Fm7', pulse('E1:1+D1:1+G1:1+B1:1')),
+    tip('Dm7♭5 and G7 are the way home to Cm7. G7 is a barre at fret 3 and one more finger.', bar('Dm7b5 3:G7', pulse(D7B5, G7))),
+    bar('Cm7', pulse('A3:1+D5:3+G3:1+B4:2')),
+    tip('E♭m7 is Cm7 three frets higher. A♭7 is G7 one fret higher.', bar('Ebm7=ii 3:Ab7=V', pulse('A6:1+D8:3+G6:1+B7:2', 'E4:1+D4:1+G5:2+B4:1'))),
+    bar('Dbmaj7=I', pulse('A4:1+D6:3+G5:2+B6:4')),
+    tip('From D♭maj7 to Dm7♭5 only the lowest note moves, one fret up. Three fingers stay where they are.', bar('Dm7b5 3:G7', pulse(D7B5, G7))),
+    bar('Cm7', pulse('A3:1+D5:3+G3:1+B4:2'))],
+  why: 'All the chords of the tune, and now the thumb plays on every beat. One bar here is two of the tune.',
+  idea: 'ii V i in C minor, then ii V I a half step higher, in D♭, and back again.',
+  notes: ['Fm7 is one finger, flat across fret 1. Learn Cm7 well: the same shape comes back three frets higher.',
+    'Thumb alone first, four to the bar, like a clock. Then add the fingers without letting the clock notice.',
+    'The band has the drums. Your thumb is the heartbeat.',
+    'Look at the fret you are going to, not at the one you are on.'] },
+{ id: 'h4', title: 'Plastic Love', key: 'F', style: 'city', band: 'city', tone: 'city', bpm: [66, 98], hand: 16, hard: 3,
+  bars: [
+    bar('Gm9', strum(OFFBEAT, same('D8:4+G7:3+B6:2+e5:1'))),
+    bar('C7b9', strum(OFFBEAT, same('D5:1+G6:3+B5:2+e6:4'))),
+    tip('Am7 is the index finger alone, flat across four strings. Dm7 puts two fingers on top of it.', bar('Am7', strum(OFFBEAT, same('D5:1+G5:1+B5:1+e5:1')))),
+    bar('Dm7', strum(OFFBEAT, same('D7:3+G5:1+B6:2+e5:1')))],
+  why: 'The chords of the verse, high up on four strings. The bass has the low notes, so you don’t need them.',
+  idea: 'ii V, but it never gets home to I: it slips to iii and vi, and so it can go round forever.',
+  notes: ['The index finger lives on fret 5, and all four chords are built around it.',
+    'The beat belongs to the drums. You play on the “and”.',
+    'Short and light. The chords should bounce.',
+    'The two X strokes at both ends of the bar are your time to change.'] },
+{ id: 'h5', title: 'Fly Me to the Moon', key: 'C', style: 'bossa', band: 'bossa', tone: 'jazz', bpm: [50, 70], hand: 0, hard: 3,
+  bars: [
+    bar('Am7 3:Dm7', bossa(A7S, 'A5:1+D7:3+G5:1+B6:2')),
+    bar('G7 3:Cmaj7', bossa(G7, 'A3:1+D5:3+G4:2+B5:4')),
+    bar('Fmaj7 3:Bm7b5', bossa('E1:1+D2:3+G2:4+B1:2', 'A2:1+D3:3+G2:2+B3:4')),
+    tip('E7 is nearly all open strings. Let it ring while the hand travels back up to Am7.', bar('E7 3:Am7', bossa('E0+D0+G1:1+B0', A7S)))],
+  why: 'The first eight bars as a bossa nova: the rhythm you know from Ipanema, with twice as many chords.',
+  idea: 'Each root is a fourth above the last one: A D G C F B E A. That is the circle of fifths.',
+  notes: ['Follow the bass: the same fret one string over, then back to the low string, two frets down. That is how the circle looks on a guitar.',
+    'Thumb first. When it knows the way, the fingers will follow.',
+    'Hear Bm7♭5 as a question, E7 as a bigger one, and Am7 as the answer.',
+    'Let go of the strings for a moment before each new chord. That is the time you need to move.'] },
+{ id: 'h6', title: 'Stay With Me', key: 'F', style: 'city', band: 'city', tone: 'city', bpm: [66, 98], hand: 16, hard: 4,
+  bars: [
+    bar('Bbmaj7', strum(LATE, same('D8:4+G7:3+B6:2+e5:1'))),
+    bar('Am7 3:A7', strum(LATE, { P: 'D5:1+G5:1+B5:1+e5:1', Q: 'D5:1+G6:2+B5:1+e5:1' })),
+    tip('One stroke to a beat. The ring finger stays on the B string while the G string falls: 7, 6, 5, 4.', bar('Dm 2:Dm/C# 3:Dm/C 4:Dm/B', strum(FALL, { P: 'G7:4+B6:3+e5:1', Q: 'G6:2+B6:3+e5:1', R: 'G5:1+B6:3+e5:1', S: 'G4:1+B6:3+e5:2' }))),
+    tip('From Gm7 to C11 only the top string changes. The index is already waiting there, on fret 1.', bar('Gm7 3:C11', strum(LATE.replace('4& Q 1; 4a x 1', '4& <x 1; 4a <x 1'), { P: 'D3:3+G3:3+B3:3+e3:3', Q: 'D3:3+G3:3+B3:3+e1:1' })))],
+  why: 'The chords of the chorus, and the falling line that carries it.',
+  idea: 'Dm stays, and one voice falls through it: D, C♯, C, B. The last one is often written Bm7♭5.',
+  notes: ['The index finger stays on fret 5 all the way. From Am7 to A7 you only add one finger.',
+    'The X on two and four is your snare drum. Hit it, and play softly around it.',
+    'Follow the G string: D, C, C♯, and then the long fall, D, C♯, C, B, B♭.',
+    'The longest way is from C11 back to the top. Beat four is free for it.'] },
+{ id: 'h7', title: 'Satin Doll', key: 'C', style: 'jazz', band: 'jazz', tone: 'jazz', bpm: [66, 116], hand: 8, hard: 4, swing: [2, .63],
+  bars: [
+    bar('Dm9 2&:G13', PUSH('A5:2+D3:1+G5:3+B5:4', 'E3:1+D3:2+G4:3+B5:4')),
+    bar('Dm9 2&:G13', PUSH('A5:2+D3:1+G5:3+B5:4', 'E3:1+D3:2+G4:3+B5:4')),
+    tip('The same pair, two frets higher.', bar('Em9=ii 2&:A13=V', PUSH('A7:2+D5:1+G7:3+B7:4', 'E5:1+D5:2+G6:3+B7:4'))),
+    bar('Em9=ii 2&:A13=V', PUSH('A7:2+D5:1+G7:3+B7:4', 'E5:1+D5:2+G6:3+B7:4')),
+    tip('The ring finger lies flat and stays there for the pair. The next bar is the same thing one fret lower.', bar('Am7=ii 2&:D9=V', PUSH(A7S, 'A5:2+D4:1+G5:3+B5:3'))),
+    bar('Abm7=ii 2&:Db9=V', PUSH('E4:2+D4:3+G4:3+B4:3', 'A4:2+D3:1+G4:3+B4:3')),
+    bar('C6/9', PUSH('A3:2+D2:1+G2:1+B3:3', 'A3:2+D2:1+G2:1+B3:3')),
+    bar('C6/9', '1 A3:2+D2:1+G2:1+B3:3 8')],
+  why: 'Ellington and Strayhorn’s changes: two chords to a bar, and here the second one always comes early.',
+  idea: 'One pair, ii V, moved around the neck: up two frets, then down by half steps to land on C.',
+  notes: ['One finger stays put in every pair: first the little finger on the B string, later the ring finger.',
+    'The second chord comes on the “and” of two, before the beat. Don’t wait for three.',
+    'The clicks on two and four are your hi-hat. Keep them soft.',
+    'Let the last chord ring, and be back at fret 5 before the drummer is.'] }];
 CHORDS.forEach(p => p.kind = 'chords');
 
 /* ---------- Warm-ups ---------- */
@@ -357,10 +468,10 @@ RC.next = (st, not) => { const left = RC.road.filter(i => !not.includes(i)); ret
 RC.choose = (st, id) => { const L = RC.log(st, id); L.stay = 0; if (L.passed) { delete L.passed; delete L.due; L.run = []; } st.now[RC.chords.includes(id) ? 1 : 0] = id; };
 RC.set = st => Object.keys(st.log).filter(id => RC.pieces[id] && st.log[id].passed).sort((a, b) => st.log[a].passed < st.log[b].passed ? -1 : 1);
 RC.due = (st, day) => RC.set(st).filter(id => st.log[id].due <= day);
-/* the bars to ask for: everything learned so far if that fits into so many seconds, or else a stretch of it: another one each day, and while there is more to learn, the newest every second day */
+/* the bars to ask for: everything learned so far if that takes about so many seconds, or else one of several stretches of the same length: another one each day, and while there is more to learn, the newest every second day */
 RC.part = (st, p, secs) => {
-  const n = p.bars.length, k = Math.min(RC.log(st, p.id).known, n) || n, bpm = RC.workBpm(p, st), cut = []; let b = k - 1;
-  while (b >= 0) { let a = b; while (a > 0 && RC.loopSeconds(p, a - 1, b, bpm) <= (secs || 50)) a--; cut.push([a, b]); b = a - 1; }
+  const n = p.bars.length, k = Math.min(RC.log(st, p.id).known, n) || n, bpm = RC.workBpm(p, st), sec = i => RC.loopSeconds(p, i, i, bpm), cut = []; let b = k - 1, left = RC.loopSeconds(p, 0, b, bpm);
+  for (let i = Math.max(1, Math.min(k, Math.ceil(left / (secs || 50) - .2))); i > 0; i--) { let a = b, sum = sec(b); while (a > i - 1 && (i === 1 || sum + sec(a - 1) / 2 <= left / i)) sum += sec(--a); cut.push([a, b]); left -= sum; b = a - 1; }
   const d = st.days.length; return cut[k < n && d % 2 ? 0 : (k < n ? d >> 1 : d) % cut.length];
 };
 
@@ -533,22 +644,22 @@ function* work(C, q, id, main) {
 /* The shapes first, then the rhythm, then with nothing but the names of the chords */
 function* changes(C) {
   const { st, day, hand } = C, id = hand[1], p = RC.pieces[id], n = p.bars.length, L = RC.log(st, id), q = purse(C, 3, id, C.T[3] + (st.mins === 5 && C.more || 0)); if (L.day !== day) { L.day = day; L.stay = (L.stay || 0) + 1; }
-  const name = b => RC.nice(chordList(p, b, b)[0] || ''); let at;
+  const name = b => RC.nice(chordList(p, b, b)[0] || ''), tips = (a, b) => p.bars.slice(a, b + 1).map(x => x.tip).filter(Boolean); let at;
   if (!L.known) yield* q.go(hear(p, 30));
   else {
-    at = yield* fromMemory(C, q, id, { fit: 32, want: 30, title: 'Only the names', note: 'Read the chord, grab the shape. Stuck? Tap the bar.' });
+    at = yield* fromMemory(C, q, id, { fit: 32, want: 30, title: 'Only the names', note: `${p.idea || 'Read the chord, grab the shape.'} Stuck? Tap the bar.` });
     if (at >= 0) {
-      const a = at ? at - 1 : 0, b = at || Math.min(1, L.known - 1); if (b > a) yield* q.go({ piece: RC.grips(p), a, b, loops: 5, guide: 1, title: `${name(a)} to ${name(b)}`, note: 'Only the change, one strum each. Move the fingers together.', ask: 'five' });
+      const a = at ? at - 1 : 0, b = at || Math.min(1, L.known - 1); if (b > a) yield* q.go({ piece: RC.grips(p), a, b, loops: 5, guide: 1, title: `${name(a)} to ${name(b)}`, note: tips(b, b)[0] || 'Only the change, one strum each. Move the fingers together.', ask: 'five' });
       yield* q.go({ a: at, b: at, k: .85, loops: 5, guide: 1, title: names(at, at), note: p.notes[1] || 'Slow enough that you cannot miss.', ask: 'five' });
     }
   }
   if (L.known < n && (!L.known || q.left > 75)) {
-    const a = L.known, b = Math.min(n - 1, a + 1); yield* q.go({ piece: RC.grips(p), a, b, k: .9, want: 26, guide: 1, title: 'Just the shapes', note: p.notes[0] });
-    yield* q.go({ a, b, k: .75, loops: 5, guide: 1, title: names(a, b), note: p.notes[1] || 'Now the rhythm. Listen once, then join in.', ask: 'five' });
+    const a = L.known, b = Math.min(n - 1, a + 1); yield* q.go({ piece: RC.grips(p), a, b, k: .9, want: 26, guide: 1, title: 'Just the shapes', note: tips(a, b)[0] || p.notes[0] });
+    yield* q.go({ a, b, k: .75, loops: 5, guide: 1, title: names(a, b), note: tips(a, b)[1] || p.notes[1] || 'Now the rhythm. Listen once, then join in.', ask: 'five' });
     if (yield* q.go({ a, b, k: .88, want: 26, band: 1, title: 'With the band', note: p.notes[2] || 'Without me now.' })) { L.known = b + 1; L.last = day; C.fresh2 = true; }
   }
   if (L.known) for (let i = 0; q.left > 32 && i < 4; i++) {
-    const [a, b] = RC.part(st, p, 24), was = speed(st, id), more = !C.fresh2 && at === -1 && L.known >= n && was < p.bpm[1], ok = yield* q.go({ a, b, k: C.fresh2 ? .92 : 1, want: more ? Math.max(34, C.T[3] / 4) : Math.min(100, q.left - 6), band: 1, title: i ? 'A little faster' : 'All of it, with the band', note: i ? p.notes[3] || '' : p.notes[2] || '', ask: 'clean' }); if (!ok || !more) break; st.bpm[id] = faster(p, was);
+    const [a, b] = RC.part(st, p, 24), was = speed(st, id), more = !C.fresh2 && at === -1 && L.known >= n && was < p.bpm[1], ok = yield* q.go({ a, b, k: C.fresh2 ? .92 : 1, want: more ? Math.max(34, C.T[3] / 4) : Math.min(100, q.left - 6), band: 1, title: i ? 'A little faster' : `${a || b < Math.min(n, L.known) - 1 ? names(a, b) : 'All of it'}, with the band`, note: (i ? p.notes[3] : C.fresh2 ? at === undefined ? p.idea : p.notes[3] : p.notes[2]) || '', ask: 'clean' }); if (!ok || !more) break; st.bpm[id] = faster(p, was);
   }
   /* a long day has room for one from before */
   const old = C.T[3] > 200 && q.left > 60 && idle(st, RC.chords.filter(i => i !== id && RC.log(st, i).known)); if (old) { yield* fromMemory(C, q, old, { fit: 32, want: 36, title: RC.pieces[old].title, note: 'Only the names. Is it still there?' }); if (q.left > 40) { const [a, b] = RC.part(st, RC.pieces[old], 24); yield* q.go({ id: old, a, b, want: Math.min(90, q.left - 6), band: 1, title: 'With the band', note: RC.pieces[old].notes[2] || '' }); } }

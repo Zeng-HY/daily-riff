@@ -81,7 +81,7 @@ class Tuner {
   way(c) { return Math.sign(c) * Math.min(1, Math.pow(Math.abs(c) / 50, .72)); }
   draw(now) {
     if (!this.size()) return; const { g, L, R, left, right, w, mid } = this, INK = '#1C110C', PALE = '#F6EFDD', GREEN = '#8BE3A6', Y = s => this.y0 + (5 - s) * this.gap, W = [4.6, 3.8, 3, 2.4, 1.9, 1.5], span = (w - left - right) / 2 - R * 1.4; g.setTransform(this.d, 0, 0, this.d, 0, 0); g.clearRect(0, 0, w, this.h); g.drawImage(this.board, 0, 0, w, this.h);
-    const text = (t, x, y, size, col) => { g.fillStyle = col; g.font = `700 ${Math.round(size)}px Jost, Futura, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, y + size * .06); };
+    const text = (t, x, y, size, col) => { g.fillStyle = col; g.font = `700 ${Math.round(size)}px Jost, Accidentals, Futura, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, y + size * .06); };
     for (let s = 0; s < 6; s++) {
       const y = Y(s), me = s === L.s, A = calm() ? 0 : this.vib[s] * Math.min(5, this.gap * .08), done = L.done[s]; this.vib[s] *= .965; g.globalAlpha = me || L.s < 0 ? 1 : .55;
       for (const [col, lw, dy] of [['rgba(0,0,0,.35)', W[s], 2.5], [s < 3 ? '#C8B98F' : '#E4E0D4', W[s], 0]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(0, y + dy); if (A < .25) g.lineTo(w, y + dy); else for (let x = 0; x <= w + 8; x += 8) g.lineTo(x, y + dy + A * Math.sin(Math.PI * x / w * 2) * Math.sin(now * 118 + s)); g.stroke(); } g.globalAlpha = 1;

@@ -71,6 +71,7 @@ class Page(http.server.SimpleHTTPRequestHandler):
 class Server(http.server.ThreadingHTTPServer):
     allow_reuse_address = False                             # on Windows, reuse lets two programs share one port
     daemon_threads = True
+    request_queue_size = 64                                 # ten browsers of a test may knock at the same moment
 
     def handle_error(self, request, address):
         if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):      # a sleeping tablet just hangs up

@@ -115,11 +115,11 @@ RC.notice = function (st, day) {
 RC.back = (st, day) => ((st.ear || {}).spots || []).filter(s => s.due <= day && RC.pieces[s.id]).sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : a.gap - b.gap).map(s => Object.assign({ spot: s }, RC.moves(RC.pieces[s.id]).get(s.key), { id: s.id, key: s.key })).filter(m => m.name);
 RC.met = function (st, s, ok, day) { s.last = day; if (!ok) { s.gap = 0; s.due = RC.after(day, 1); return; } s.gap++; if (s.gap >= DAYS.length) { st.ear.spots = st.ear.spots.filter(x => x !== s); return; } s.due = RC.after(day, DAYS[s.gap]); };
 
-/* a move on its own: the beat before it, the beat it lands on, and time to breathe */
+/* a move on its own: where it comes from, up to a bar back, the beat it lands on, and time to breathe */
 RC.drill = function (p, key) {
   const m = RC.moves(p).get(key), B = p.spb, bars = p.bars, line = []; let t = 0; for (const [i, b] of bars.entries()) { for (const e of b.ev) line.push({ t: t + e.t, bar: i, e }); t += b.len; }
   const real = line.filter(x => !x.e.ghost && x.e.notes.some(n => !n.x)), k = real.findIndex(x => x.bar === m.bar && x.e.t === m.t), me = real[k], q = real[(k || real.length) - 1], wrap = k ? 0 : t, gap = me.t + wrap - q.t;
-  const from = Math.floor(Math.max(me.t + wrap - Math.max(B, Math.min(gap, 2 * B)), 0) / B) * B, to = Math.min(from + 4 * B, Math.floor((me.t + wrap) / B) * B + B * (me.e.len > B ? 2 : 1)), ev = [], chords = [], harm = [];
+  const from = Math.floor(Math.max(me.t + wrap - Math.max(B, Math.min(gap, 4 * B)), 0) / B) * B, to = Math.min(from + (gap > 2 * B ? 5 : 4) * B, Math.floor((me.t + wrap) / B) * B + B * (me.e.len > B ? 2 : 1)), ev = [], chords = [], harm = [];
   for (const w of [0, t]) for (const x of line) { const z = x.t + w; if (z >= from && z < to && ev.every(y => y.t !== z - from)) ev.push(Object.assign({}, x.e, { t: z - from, len: Math.min(x.e.len, to - z), key: x.bar + '.' + x.e.t, notes: x.e.notes.map(n => Object.assign({}, n, { len: Math.min(n.len, to - z) })) })); }
   /* the names of the chords it passes through */
   const name = (list, z) => { let i = 0, y = z % t; while (y >= bars[i].len) y -= bars[i++].len; let c = ''; for (const [a, n] of bars[i][list] || []) if (a <= y || !c) c = n; return c; };
