@@ -8,9 +8,18 @@ const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B�
 const INK = '#1C110C', DOTS = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24], WIRE = n => 1 - Math.pow(2, -n / 12);
 const calm = () => root.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/* rosewood: the grain is the same every time */
+RC.wood = function (g, x0, top, w, H) {
+  const wood = g.createLinearGradient(0, top, 0, top + H); wood.addColorStop(0, '#4A2E22'); wood.addColorStop(.5, '#3D251B'); wood.addColorStop(1, '#2E1A13'); g.fillStyle = wood; g.fillRect(x0, top, w - x0, H);
+  let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647; g.save(); g.beginPath(); g.rect(x0, top, w - x0, H); g.clip();
+  for (let i = 0; i < H * .9; i++) { const y = top + rnd() * H, x = rnd() * w, l = 60 + rnd() * 340; g.strokeStyle = rnd() < .62 ? `rgba(18,8,4,${.05 + rnd() * .16})` : `rgba(150,98,70,${.04 + rnd() * .1})`; g.lineWidth = .5 + rnd() * 1.1; g.beginPath(); g.moveTo(x - l / 2, y); g.quadraticCurveTo(x, y + rnd() * 3 - 1.5, x + l / 2, y + rnd() * 2 - 1); g.stroke(); }
+  g.restore(); g.fillStyle = '#E9DFC6'; g.fillRect(x0, top - 3, w - x0, 3); g.fillRect(x0, top + H, w - x0, 3);
+};
+RC.wire = (g, x, top, H) => { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x + 1.5, top, 3, H); const m = g.createLinearGradient(x - 2, 0, x + 2, 0); m.addColorStop(0, '#8E887C'); m.addColorStop(.45, '#EFEBDF'); m.addColorStop(1, '#7F796D'); g.fillStyle = m; g.fillRect(x - 2, top, 4, H); };
+
 class Neck {
   /* o: left and right margins in px, numbers under the inlay frets */
-  constructor(canvas, o) { this.c = canvas; this.g = canvas.getContext('2d'); this.o = Object.assign({ left: 0, right: 0, foot: 26, head: 4 }, o); this.vib = {}; this.taps = []; this.from = 0; this.to = 5; this.tl = null; }
+  constructor(canvas, o) { this.c = canvas; this.g = canvas.getContext('2d'); this.o = Object.assign({ left: 0, right: 0, foot: 26, head: 4 }, o); this.vib = {}; this.taps = []; this.glow = []; this.ear = false; this.from = 0; this.to = 5; this.tl = null; }
   range(lo, hi, hand) {
     this.from = lo <= 2 ? 0 : lo - 2; this.to = Math.max(this.from + 5, hi + 1); this.hand = hand;
     this.left = this.from === 0 ? this.o.left : 0; this.right = hand ? 76 : this.o.right; this.board = null; this.size();
@@ -29,16 +38,10 @@ class Neck {
 
   paintBoard() {
     const cv = document.createElement('canvas'); cv.width = this.c.width; cv.height = this.c.height; const g = cv.getContext('2d'); g.scale(this.d, this.d);
-    const { w, top, bot } = this, x0 = this.from === 0 ? this.left : 0, H = bot - top;
-    const wood = g.createLinearGradient(0, top, 0, bot); wood.addColorStop(0, '#4A2E22'); wood.addColorStop(.5, '#3D251B'); wood.addColorStop(1, '#2E1A13'); g.fillStyle = wood; g.fillRect(x0, top, w - x0, H);
-    let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
-    g.save(); g.beginPath(); g.rect(x0, top, w - x0, H); g.clip();
-    for (let i = 0; i < H * .9; i++) { const y = top + rnd() * H, x = rnd() * w, l = 60 + rnd() * 340; g.strokeStyle = rnd() < .62 ? `rgba(18,8,4,${.05 + rnd() * .16})` : `rgba(150,98,70,${.04 + rnd() * .1})`; g.lineWidth = .5 + rnd() * 1.1; g.beginPath(); g.moveTo(x - l / 2, y); g.quadraticCurveTo(x, y + rnd() * 3 - 1.5, x + l / 2, y + rnd() * 2 - 1); g.stroke(); }
+    const { w, top, bot } = this, x0 = this.from === 0 ? this.left : 0, H = bot - top; RC.wood(g, x0, top, w, H);
     const mid = (top + bot) / 2, pearl = (x, y) => { const p = Math.min(11, this.gap * .24), q = g.createRadialGradient(x - p * .3, y - p * .4, 1, x, y, p); q.addColorStop(0, '#F5F1E6'); q.addColorStop(1, '#BDB6A2'); g.fillStyle = q; g.globalAlpha = .8; g.beginPath(); g.arc(x, y, p, 0, 7); g.fill(); g.globalAlpha = 1; };
     for (const n of DOTS) if (n > this.from && n <= this.to) { const x = (this.X(n - 1) + this.X(n)) / 2; if (n % 12) pearl(x, mid); else { pearl(x, mid - this.gap); pearl(x, mid + this.gap); } }
-    for (let n = Math.max(1, this.from); n <= this.to; n++) { const x = this.X(n); if (x < 2) continue; g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x + 1.5, top, 3, H); const m = g.createLinearGradient(x - 2, 0, x + 2, 0); m.addColorStop(0, '#8E887C'); m.addColorStop(.45, '#EFEBDF'); m.addColorStop(1, '#7F796D'); g.fillStyle = m; g.fillRect(x - 2, top, 4, H); }
-    g.restore();
-    g.fillStyle = '#E9DFC6'; g.fillRect(x0, top - 3, w - x0, 3); g.fillRect(x0, bot, w - x0, 3);
+    for (let n = Math.max(1, this.from); n <= this.to; n++) { const x = this.X(n); if (x >= 2) RC.wire(g, x, top, H); }
     if (this.from === 0) { g.fillStyle = '#EFE6CF'; g.fillRect(x0 - 9, top - 3, 10, H + 6); g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(x0 + 1, top, 3, H); }
     if (this.o.foot > 20) { g.fillStyle = '#F6EFDD'; g.font = '600 15px Jost, Futura, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (const n of DOTS) if (n > this.from && n <= this.to) g.fillText(n, (this.X(n - 1) + this.X(n)) / 2, bot + 15); }
     return cv;
@@ -59,21 +62,28 @@ class Neck {
     if (label !== '' && label !== undefined) { g.fillStyle = hollow ? col : INK; g.font = `700 ${Math.round(R * 1.12)}px Jost, Futura, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, x, y + R * .06); }
     g.globalAlpha = 1;
   }
-  /* peek: null, or the only bars that may be seen (playing from memory) */
-  show(tl, own, peek) { this.tl = tl; this.own = own; this.peek = peek || null; this.hits = {}; }
-  label(n) { return this.own ? n.f : n.fin; }
+  /* bare: a tab without fingers shows frets instead; peek: null, or the only bars that may be seen (playing from memory) */
+  show(tl, bare, peek) { this.tl = tl; this.bare = bare; this.peek = peek || null; this.hits = {}; this.glow = []; }
+  label(n) { return this.bare ? n.f : n.fin; }
+  /* this note was heard: it lights up, and so does the fret it was pressed against. secs: how long it goes on ringing; tag: which time it was played */
+  light(n, secs, tag) { const now = performance.now() / 1000; this.glow = this.glow.filter(q => q.n.s !== n.s || q.n.f !== n.f); this.glow.push({ n, tag, t: now, end: now + Math.max(.45, secs) }); this.vib[n.s] = { t: now, x: n.f ? this.spot(n.f) : this.left, a: .9 }; }
+  shine(all, now) {
+    const g = this.g; for (const { q, x, y } of all) { const c = FINGER[this.bare ? '' : q.n.fin], age = now - q.t, k = Math.max(0, Math.min(1, (q.end - now) / .22)), R = this.R * (2.3 + (calm() ? 0 : .9 * Math.exp(-age * 7))), h = g.createRadialGradient(x, y, this.R * .7, x, y, R); h.addColorStop(0, c + 'C8'); h.addColorStop(1, c + '00');
+      g.globalAlpha = k; g.fillStyle = h; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); g.fillStyle = c; g.shadowColor = c; g.shadowBlur = 16; g.fillRect((q.n.f ? this.X(q.n.f) : this.left - 4) - 3, y - this.gap * .5, 6, this.gap); g.shadowBlur = 0; g.shadowColor = 'transparent'; g.globalAlpha = 1; }
+    for (const { q, x, y } of all) this.dot(x, y, FINGER[this.bare ? '' : q.n.fin], this.label(q.n), calm() ? 1 : 1 + .3 * Math.max(0, 1 - (now - q.t) / .12), Math.max(0, Math.min(1, (q.end - now) / .22)));
+  }
 
   /* pos comes from the player: {step, round} while playing, null when stopped; offer: notes to choose from when it is your turn */
   draw(pos, spStep, offer) {
     if (!this.size()) return; const g = this.g, now = performance.now() / 1000;
     g.setTransform(this.d, 0, 0, this.d, 0, 0); g.clearRect(0, 0, this.w, this.h); g.drawImage(this.board, 0, 0, this.w, this.h);
     const ev = !this.tl || (offer && offer.only) ? [] : this.peek ? this.tl.ev.filter(e => this.peek.has(e.bar)) : this.tl.ev;
-    if (pos) for (const e of ev) if (pos.step >= e.step && pos.step < e.step + 1 && this.hits[e.bar + '.' + e.step] !== pos.round) {
+    if (pos && !this.ear) for (const e of ev) if (pos.step >= e.step && pos.step < e.step + 1 && this.hits[e.bar + '.' + e.step] !== pos.round) {
       this.hits[e.bar + '.' + e.step] = pos.round; for (const n of e.notes) this.vib[n.s] = { t: now, x: n.x ? this.X(this.to) * .4 : n.f ? this.spot(n.f) : this.left, a: n.x ? .25 : .3 + .9 * e.v };
     }
-    this.strings(now);
+    this.strings(now); this.glow = this.glow.filter(q => now < q.end); const lit = new Map(this.glow.map(q => [q.n.s + '.' + q.n.f, q])), shine = [];
     if (this.tl) {
-      const seen = new Set(), L = this.tl.len, col = n => FINGER[this.own ? '' : n.fin];
+      const seen = new Set(), L = this.tl.len, col = n => FINGER[this.bare ? '' : n.fin];
       for (const e of ev) for (const n of e.notes) { if (n.x) continue; const k = n.s + '.' + n.f; if (seen.has(k)) continue; seen.add(k); g.globalAlpha = .34; g.fillStyle = col(n); g.beginPath(); g.arc(this.spot(n.f), this.Y(n.s), Math.max(4, this.R * .24), 0, 7); g.fill(); g.globalAlpha = 1; }
       const step = pos ? pos.step : -.001, ahead = Math.max(2, Math.min(8, .95 / spStep));
       const coming = [];
@@ -90,9 +100,11 @@ class Neck {
         for (const n of e.notes) { const into = step - n.start; if (n.x || into < 0 || step >= n.end + .6) continue; const gone = Math.max(0, step - n.end) / .6; let x = this.spot(n.f), y = this.Y(n.s);
           if (n.next) { const go = n.next.start - Math.min(.15 / spStep, (n.next.start - n.start) * .55); if (step > go) x += (this.spot(n.next.f) - x) * Math.min(1, (step - go) / (n.next.start - go)); if (step >= n.next.start) continue; }
           if (n.bend) y -= Math.min(1, into * spStep / .16) * this.gap * .38 * Math.min(1, n.bend / 2); if (n.vib && into * spStep > .2) y += Math.sin(now * 32) * 2.4;
+          if (this.ear) { const k = n.s + '.' + n.f, q = lit.get(k); lit.delete(k); if (q && q.tag === pos.round + '.' + e.i) { q.end = Math.max(q.end, now + .05); shine.push({ q, x, y }); } else this.dot(x, y, col(n), this.label(n), .92, .85 * (1 - gone), true); continue; }      /* due, but not heard yet: still hollow */
           const sec = into * spStep, pop = calm() ? 1 : 1 + .5 * e.v * e.v * Math.max(0, 1 - sec / .13);                 /* a hard note jumps, a soft one hardly moves */
           if (!calm() && sec < .34) { g.globalAlpha = .75 * e.v * (1 - sec / .34); g.lineWidth = 1 + 3 * e.v; g.strokeStyle = col(n); g.beginPath(); g.arc(x, y, this.R * (1.1 + sec * 3.2), 0, 7); g.stroke(); g.globalAlpha = 1; }
           this.dot(x, y, col(n), this.label(n), pop, 1 - gone, n.f === 0); } }
+      for (const q of lit.values()) shine.push({ q, x: this.spot(q.n.f), y: this.Y(q.n.s) }); this.shine(shine, now);
       if (this.hand) this.pick(pos, step);
       if (pos && pos.lead) { g.globalAlpha = .94; g.fillStyle = '#F6EFDD'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 24; g.font = `700 ${Math.round((this.bot - this.top) * .62)}px Jost, Futura, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(pos.lead, this.w / 2, (this.top + this.bot) / 2 + 6); g.shadowBlur = 0; g.shadowColor = 'transparent'; g.globalAlpha = 1; }
     }

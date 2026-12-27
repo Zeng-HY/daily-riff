@@ -110,7 +110,7 @@ RC.timeline = function (p, a, b) {
   for (let i = a; i <= b; i++) {
     const bar = p.bars[i]; starts.push(t0);
     for (const e of bar.ev) {
-      const E = { bar: i, step: t0 + e.t, len: e.len, ghost: !!e.ghost, v: e.v === undefined ? .7 : e.v, notes: e.notes.map(n => Object.assign({}, n, { start: t0 + e.t, end: t0 + e.t + n.len })) };
+      const E = { i: ev.length, bar: i, at: i + '.' + e.t, key: e.key || i + '.' + e.t, step: t0 + e.t, len: e.len, ghost: !!e.ghost, v: e.v === undefined ? .7 : e.v, notes: e.notes.map(n => Object.assign({}, n, { start: t0 + e.t, end: t0 + e.t + n.len })) };
       for (const n of E.notes) {
         const l = last[n.s];
         if (l) { if (n.leg === 's' && !l.x && l.end >= n.start - 1e-6) { l.next = n; n.chained = true; } l.end = Math.min(l.end, n.start); }
@@ -123,10 +123,10 @@ RC.timeline = function (p, a, b) {
     }
     const beats = Math.round(bar.len / p.spb);
     for (let q = 0; q < beats; q++) items.push({ t: t0 + q * p.spb, k: 'c', hi: q === 0 });
-    if (band && bar.len === 4 * p.spb) {
+    if (band) {      /* a longer bar starts the pattern again, a shorter one cuts it off */
       /* every fourth time round, the drummer leads into the top */
-      const roll = i === b && band.snare && t0 > 0, at0 = 3 * p.spb;
-      for (const d of Object.keys(HITS)) if (band[d]) [...band[d]].forEach((c, s) => { if (c !== '.') items.push({ t: t0 + s, k: 'd', d, v: HOW[c], not: roll && s >= at0 && d !== 'kick' }); });
+      const W = 4 * p.spb, again = Array.from({ length: Math.ceil(bar.len / W) }, (_, k) => k * W), roll = i === b && band.snare && t0 > 0 && bar.len > p.spb, at0 = bar.len - p.spb;
+      for (const d of Object.keys(HITS)) if (band[d]) for (const w of again) [...band[d]].forEach((c, z) => { const s = z + w; if (c !== '.' && s < bar.len) items.push({ t: t0 + s, k: 'd', d, v: HOW[c], not: roll && s >= at0 && d !== 'kick' }); });
       if (roll) (p.spb === 3 ? [.6, .75, .95] : [.55, .5, .75, .95]).forEach((v, k) => items.push({ t: t0 + at0 + k, k: 'd', d: 'snare', v, only: true }));
       if (bar.harm.length) {
       const at = s => { let h = bar.harm[0]; for (const x of bar.harm) if (x[0] <= s) h = x; return RC.chord(h[1]); };
@@ -135,13 +135,13 @@ RC.timeline = function (p, a, b) {
       if (p.bassRiff && bar.ev.length) for (const e of bar.ev) {
         const n = e.notes[0]; if (e.ghost) continue;
         items.push({ t: t0 + e.t, k: 'b', m: e.notes.length > 2 ? 28 : RC.OPEN[n.s] + n.f - 12, len: e.len, v: e.v === undefined ? .8 : e.v });
-      } else for (const [s, deg, len] of band.bass || []) {
-        const c = at(s), r = low(c.root), minor = c.q[0] === 'm' && !c.q.startsWith('maj');
+      } else for (const w of again) for (const [z, deg, long] of band.bass || []) {
+        const s = z + w, len = Math.min(long, bar.len - s); if (len <= 0) continue; const c = at(s), r = low(c.root), minor = c.q[0] === 'm' && !c.q.startsWith('maj');
         let m = deg === 'to' ? (() => { const g = low(next.root); return g + (g > r ? -1 : 1); })() : r + (deg === '3' ? (minor ? 3 : 4) : deg);
         if (m > 50) m -= 12; items.push({ t: t0 + s, k: 'b', m, len, v: s === 0 ? .92 : s % p.spb ? .7 : .8 });
       }
-      for (const [s, len, v] of band.keys || []) {
-        const c = at(s), iv = KEYS[c.q]; if (iv) items.push({ t: t0 + s, k: 'k', ms: iv.map(x => { let m = 48 + c.root + x; while (m > 71) m -= 12; while (m < 57) m += 12; return m; }), len, v });
+      for (const w of again) for (const [z, long, v] of band.keys || []) {
+        const s = z + w, len = Math.min(long, bar.len - s); if (len <= 0) continue; const c = at(s), iv = KEYS[c.q]; if (iv) items.push({ t: t0 + s, k: 'k', ms: iv.map(x => { let m = 48 + c.root + x; while (m > 71) m -= 12; while (m < 57) m += 12; return m; }), len, v });
       }
       }
     }
@@ -276,16 +276,19 @@ class Rig {
 }
 RC.Rig = Rig;
 
+/* a tablet wants to know whether a page only plays or also listens */
+RC.mic = { users: new Set(), use(who, on) { this.users[on ? 'add' : 'delete'](who); try { if (navigator.audioSession) navigator.audioSession.type = this.users.size ? 'play-and-record' : 'playback'; } catch (e) { /* older Safari */ } } };
+
 /* ---------- the clock: count-in, loops, tempo changes ---------- */
 class Player {
-  constructor() { this.ctx = null; this.on = false; this.t0 = null; this.ended = null; }
+  constructor() { this.ctx = null; this.on = false; this.t0 = null; this.ended = null; this.heed = null; this.low = true; }
   now() { return this.ctx ? this.ctx.currentTime : performance.now() / 1000; }
   /* must be called from a tap: that is when a tablet lets a page make sound */
   unlock() {
     const AC = root.AudioContext || root.webkitAudioContext;
     if (!AC) return;
     if (!this.ctx) {
-      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older Safari */ }
+      RC.mic.use(this, false);
       this.ctx = new AC({ latencyHint: 'interactive' }); this.rig = new Rig(this.ctx); this.rig.tune = this.tune || 0;
     }
     if (this.ctx.state !== 'running') this.ctx.resume();
@@ -295,7 +298,7 @@ class Player {
   load(p, o) {
     this.stop(); this.p = p; Object.assign(this, { a: o.a, b: o.b, bpm: o.bpm, loops: o.loops || 0 });
     this.tl = RC.timeline(p, o.a, o.b); this.prep();
-    this.setGuide(o.guide !== false); this.setBand(!!o.band); this.held = null;
+    this.muted = false; this.only = 0; this.setGuide(o.guide !== false); this.setBand(!!o.band); this.held = null;
   }
   /* the takes this loop needs; still being decoded while this.getting is set */
   prep() {
@@ -311,7 +314,7 @@ class Player {
     if (w) Promise.race([w, new Promise(ok => setTimeout(ok, 6000))]).then(go, go); else go();
   }
   begin(lead) {
-    const wait = .12, beats = lead === false ? 0 : 4, beat = 60 / this.bpm;
+    const wait = .12, beats = lead === false ? 0 : 4, beat = 60 / this.bpm; if (!this.muted) { this.setGuide(this.guideOn); this.setBand(this.bandOn); }
     this.t0 = this.now() + wait + beats * beat; this.leadFrom = this.t0 - beats * beat; this.beats = beats; this.round = 0; this.i = 0;
     if (this.rig) for (let q = 0; q < beats; q++) this.rig.hit(this.rig.drum(q ? 'tick' : 'click').buf, this.rig.mix, this.leadFrom + q * beat, .6);
     if (this.began) { const f = this.began; this.began = null; f(this.t0); }
@@ -325,7 +328,7 @@ class Player {
       const x = this.tl.items[this.i], r = this.round;
       if (!x) { this.i = 0; this.round++; continue; }
       if (this.at(r, x.t) > edge) return;
-      if (this.rig && this.at(r, x.t) > this.now() - .05 && !(r % 4 === 3 ? x.not : x.only)) this.rig.item(x, s => Math.max(this.now(), this.at(r, s)));
+      if (this.rig && this.at(r, x.t) > this.now() - .05 && !(r % 4 === 3 ? x.not : x.only)) { const mine = x.k === 'g' && (!this.guideOn || (this.only && r >= this.only)); if (!mine) this.rig.item(x, s => Math.max(this.now(), this.at(r, s))); else if (this.heed) this.heed(x.e, this.at(r, x.t), r); }
       this.i++;
     }
   }
@@ -338,10 +341,13 @@ class Player {
     if (this.on && this.t0 !== null) { const n = this.now(), done = (n - this.t0) / this.loopSecs; this.bpm = v; this.t0 = n - done * this.loopSecs; if (done < 0) this.leadFrom = this.t0 - this.beats * 60 / v; } else this.bpm = v;
   }
   bus(node, on) { if (node) { const t = this.now(); node.gain.cancelScheduledValues(t); node.gain.setTargetAtTime(on, t, .02); } }
+  /* the app's guitar; with only = n it plays n times round and then leaves the riff to you */
   setGuide(on) { this.guideOn = on; if (this.rig) this.bus(this.rig.guide, on ? 1 : 0); }
   setBand(on) { this.bandOn = on; if (this.rig) { this.bus(this.rig.band, on ? 1.05 : 0); this.bus(this.rig.click, on ? 0 : 1); } }
+  /* bass and keys share their notes with the guitar: while someone is listening through the microphone, they keep out of the way */
+  setLow(on) { this.low = on; if (this.rig) { this.bus(this.rig.bassIn, on ? .62 : 0); this.bus(this.rig.keysIn, on ? .2 : 0); } }
   /* the picture runs on, silently: something else is being heard in step with it */
-  mute() { if (this.rig) [this.rig.guide, this.rig.band, this.rig.click].forEach(n => this.bus(n, 0)); }
+  mute() { this.muted = true; if (this.rig) [this.rig.guide, this.rig.band, this.rig.click].forEach(n => this.bus(n, 0)); }
   /* where the ear is now: {lead: beats still to count} or {round, step} */
   where() {
     if (!this.on || this.t0 === null) return null; const late = this.ctx ? Math.min(.3, this.ctx.outputLatency || this.ctx.baseLatency || 0) : 0, p = performance.now() / 1000, gap = this.now() - p;

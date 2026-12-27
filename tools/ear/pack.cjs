@@ -1,0 +1,6 @@
+/* Turns the two trained networks into src/ear-model.js: whole numbers from -127 to 127, one scale for every row. usage: pack.cjs <quick.json> <full.json> [out.js] */
+const fs = require('fs'), path = require('path'); const [q, f, out] = process.argv.slice(2);
+const layer = ([w, b]) => { const scale = w.map(r => Math.max(1e-6, ...r.map(Math.abs)) / 127), d = Buffer.alloc(w.length * w[0].length); let i = 0; w.forEach((r, k) => r.forEach(v => { d.writeInt8(Math.round(v / scale[k]), i++); })); return [w.length, w[0].length, scale.map(v => +v.toPrecision(5)), d.toString('base64'), b]; };
+const net = file => { const m = JSON.parse(fs.readFileSync(file)); return { FR: m.FR, zlen: m.zlen, a: layer(m.a), z: layer(m.z), b: layer(m.b), c: layer(m.c) }; };
+const js = `/* The trained part of the listening: made by tools/ear, do not edit. */\n(function (root) { const RC = root.RC = root.RC || {}; RC.earModel = ${JSON.stringify({ quick: net(q), full: net(f) })}; if (typeof module !== 'undefined') module.exports = RC; })(typeof globalThis !== 'undefined' ? globalThis : this);\n`;
+fs.writeFileSync(out || path.join(__dirname, '../../src/ear-model.js'), js); console.log(Math.round(js.length / 1024), 'KB');

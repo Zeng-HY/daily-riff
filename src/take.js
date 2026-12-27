@@ -2,16 +2,15 @@
 (function (root) {
 'use strict';
 const RC = root.RC;
-const session = type => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) { /* older Safari */ } };
 class Take {
   constructor(player) { this.P = player; this.buf = null; }
   /* a page may only ask for the microphone when it comes over https */
   get can() { return !!(root.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && root.MediaRecorder); }
-  /* true once the tape is running; false if the browser or the player says no */
-  async start() {
-    this.drop(); session('play-and-record');
+  /* true once the tape is running; false if the browser or the player says no. shared: a microphone that is open anyway, and stays open */
+  async start(shared) {
+    this.drop(); this.shared = !!shared; RC.mic.use(this, true);
     try {
-      const mic = this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }), bits = [], r = this.rec = new MediaRecorder(mic);
+      const mic = this.mic = shared || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }), bits = [], r = this.rec = new MediaRecorder(mic);
       r.ondataavailable = e => { if (e.data.size) bits.push(e.data); }; this.done = new Promise(ok => { r.onstop = () => ok(bits.length ? new Blob(bits, { type: r.mimeType }) : null); r.onerror = () => ok(null); });
       await new Promise(ok => { r.onstart = ok; setTimeout(ok, 1500); r.start(); }); this.from = this.P.now(); return true;
     } catch (e) { this.off(); return false; }
@@ -26,7 +25,7 @@ class Take {
   }
   play(at) { const ctx = this.P.ctx, s = this.src = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = this.gain; s.buffer = this.buf; s.connect(g); g.connect(ctx.destination); s.start(at, this.skip); }
   quiet() { if (this.src) { try { this.src.stop(); } catch (e) { /* already over */ } this.src = null; } }
-  off() { if (this.mic) this.mic.getTracks().forEach(t => t.stop()); this.mic = this.rec = null; session('playback'); }
+  off() { if (this.mic && !this.shared) this.mic.getTracks().forEach(t => t.stop()); this.mic = this.rec = null; RC.mic.use(this, false); }
   drop() { this.quiet(); if (this.rec && this.rec.state !== 'inactive') { this.rec.onstop = null; this.rec.stop(); } this.off(); this.buf = null; }
 }
 RC.Take = Take;

@@ -1,9 +1,9 @@
-"""Every tab at every size: do any two numbers, labels or counts touch, and does anything stick out?"""
+"""Every tab at every size: do any two numbers, labels or counts touch, and does anything stick out? usage: tabs.py [file with a song link] ..."""
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-HERE = Path(__file__).parent; SIZES = dict(safari=(1180, 746), full=(1180, 820), portrait=(820, 1180), mini=(744, 1133), phone=(390, 844), big=(1366, 950))
+HERE = Path(__file__).parent; sys.path.insert(0, str(HERE)); from shots import link; SONGS = [link(), *(Path(f).read_text('utf-8') for f in sys.argv[1:])]; SIZES = dict(safari=(1180, 746), full=(1180, 820), portrait=(820, 1180), mini=(744, 1133), phone=(390, 844), big=(1366, 950))
 JS = r"""async id => { for (const x of ["pName", "pSet"]) document.getElementById(x).textContent = ""; document.getElementById("play").classList.remove("four"); RC.app.free(id);   /* as if opened first */
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const tab = document.getElementById('tab'), box = tab.getBoundingClientRect(), out = [], rows = [...tab.querySelectorAll('svg')];
   const seen = Math.round(box.height / rows[0].getBoundingClientRect().height), shown = rows.slice(0, seen).flatMap(s => [...s.querySelectorAll('text, .st')]).map(x => x.getBoundingClientRect().bottom); if (Math.max(...shown) > box.bottom + 4) out.push(`bottom row cut by ${(Math.max(...shown) - box.bottom).toFixed(1)}`); if (Math.abs(rows[0].getBoundingClientRect().height * seen - box.height) > 1) out.push(`drawn for another height: ${rows[0].getBoundingClientRect().height * seen} in ${box.height}`);
@@ -17,7 +17,7 @@ JS = r"""async id => { for (const x of ["pName", "pSet"]) document.getElementByI
 def go(item):
     name, (w, h) = item
     with sync_playwright() as p:
-        b = p.webkit.launch(); pg = b.new_page(viewport=dict(width=w, height=h)); pg.goto((HERE.parent / 'dist/index.html').as_uri()); pg.wait_for_timeout(400); res = {i: pg.evaluate(JS, i) for i in pg.evaluate("Object.keys(RC.pieces)")}; b.close()
+        b = p.webkit.launch(); pg = b.new_page(viewport=dict(width=w, height=h)); pg.goto((HERE.parent / 'dist/index.html').as_uri()); pg.wait_for_timeout(400); [pg.evaluate("t => { const p = RC.fromLink(t); RC.app.st.mine.push(p); RC.pieces[p.id] = RC.compile(p); }", s) for s in SONGS]; res = {i: pg.evaluate(JS, i) for i in pg.evaluate("Object.keys(RC.pieces)")}; b.close()
     return name, res
 bad = 0
 with ThreadPoolExecutor(6) as ex:

@@ -1,4 +1,4 @@
-/* The coach: today's fifteen minutes, the player, and your own riffs. */
+/* The coach: today's six steps, the player, the tuner's page, and your own songs. */
 (function () {
 'use strict';
 const RC = globalThis.RC, $ = id => document.getElementById(id), KEY = 'daily-riff';
@@ -24,139 +24,246 @@ async function pull() {
 }
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-const P = new RC.Player(); P.setTune(st.tune); const take = new RC.Take(P); if (document.body.dataset.sound) RC.kit.open(document.body.dataset.sound);
+const P = new RC.Player(); P.setTune(st.tune); const take = new RC.Take(P), ear = new RC.Ear(P); if (document.body.dataset.sound) RC.kit.open(document.body.dataset.sound);
 const neck = new RC.Neck($('neck'), { left: 62, right: 22 }), tab = new RC.Tab($('tab'), pickBar), map = new RC.Neck($('map'), { left: 92, right: 0, foot: 3 });
+const tuner = new RC.Tuner(P, $('pegs'));
 /* run: a session in progress; piece: what is on the neck; wait: the card or question being shown; seen: bars looked at while playing from memory */
 let run = null, piece = null, wait = null, hearing = '', back = 'home', dirty = true, busyTill = 0, lock = null; const seen = new Set();
 
-function show(page) { for (const id of ['home', 'play', 'riffs']) $(id).hidden = id !== page; scrollTo(0, 0); }
+function show(page) { for (const id of ['home', 'play', 'tuner', 'riffs', 'heard']) $(id).hidden = id !== page; scrollTo(0, 0); }
 const paint = style => { document.body.dataset.style = style; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = getComputedStyle(document.body).getPropertyValue('--body').trim(); };
 async function awake(on) { try { if (on && navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); else if (!on && lock) { await lock.release(); lock = null; } } catch (e) { lock = null; } }
 const seg = (box, val, set) => { [...box.querySelectorAll('button')].forEach(b => { const on = +b.value === val; b.setAttribute('aria-checked', on); b.onclick = () => set(+b.value); }); };
+const small = s => s[0].toLowerCase() + s.slice(1), minutes = s => { const m = Math.max(.5, Math.round(s / 30) / 2); return `${Math.floor(m) || ''}${m % 1 ? '½' : ''} min`; };
 
 /* how far a riff has come: three dots for the three clean days, then bars learned or speed reached */
 function meter(p) {
   const L = st.log[p.id] || { known: 0, run: [] }, n = p.bars.length, got = L.passed ? 3 : L.run.length;
   return h('span', { class: 'm' }, p.kind !== 'warm' && h('span', { class: 'tri', role: 'img', 'aria-label': `${got} of 3 clean days` }, [0, 1, 2].map(i => h('i', { class: i < got ? 'on' : '' }))), L.known && L.known < n ? `${L.known} of ${n} bars` : `${RC.workBpm(p, st)} of ${p.bpm[1]} bpm`);
 }
-const kind = p => p.kind === 'castles' ? `Castles, step ${p.step}` : RC.styleName[p.style];
+const kind = p => p.kind === 'castles' ? `Castles, step ${p.step}` : p.kind === 'own' ? 'Your song' : p.kind === 'chords' ? `${RC.styleName[p.style]} chords` : RC.styleName[p.style];
 const row = (p, line, extra) => h('li', {}, h('button', { type: 'button', class: 'open', on: { click: () => free(p.id) } }, h('span', { class: 't' }, p.title), h('span', { class: 'l' }, line), meter(p)), extra);
 
-/* ---------- home: the two riffs in hand, today's rounds, and the road so far on a neck ---------- */
+/* ---------- home: the song and the chords in hand, today's six steps, and the road so far on a neck ---------- */
 function home() {
-  show('home'); const day = today(), hand = RC.hand(st).map(id => RC.pieces[id]), done = st.days[st.days.length - 1] === day; paint(hand[1].style);
-  seg($('mins'), st.mins, v => { st.mins = v; save(); home(); }); seg($('tune'), st.tune, v => { st.tune = v; P.setTune(v); save(); home(); });
-  $('when').textContent = done ? `Day ${st.days.length} is done. Next time:` : `Day ${st.days.length + 1}`; $('what').textContent = RC.headline(st);
-  $('hand').replaceChildren(...hand.map(p => row(p, kind(p)))); $('go').textContent = done ? 'Go again' : 'Start'; $('go').onclick = begin;
-  $('set').replaceChildren(...RC.outline(st, day).map(r => h('li', {}, h('span', { class: 't' }, r.name), h('span', { class: 'l' }, r.line.map(x => h('span', {}, x))), h('span', { class: 'm' }, `${Math.round(r.secs / 60)} min`))));
+  show('home'); const day = today(), hand = RC.hand(st).map(id => RC.pieces[id]), done = st.days[st.days.length - 1] === day; paint(hand[0].style);
+  seg($('mins'), st.mins, v => { st.mins = v; save(); home(); });
+  const H = RC.heard(st, day); $('toHeard').hidden = !H.days.length; $('when').textContent = done ? `Day ${st.days.length} is done${H.today && H.today[1] > 9 ? `, ${pct(H.today[0] / H.today[1])} right` : ''}. Next time:` : `Day ${st.days.length + 1}`; $('what').textContent = RC.headline(st);
+  $('hand').replaceChildren(...hand.map(p => row(p, kind(p)))); $('go').textContent = done ? 'Go again' : 'Start'; $('go').onclick = () => begin(0);
+  $('set').replaceChildren(...RC.outline(st, day).map((r, i) => h('li', {}, h('button', { type: 'button', class: 'open', on: { click: () => begin(i) } }, h('b', { class: 'num' }, String(i + 1)), h('span', { class: 't' }, r.name), h('span', { class: 'l' }, r.line.map(x => h('span', {}, x))), h('span', { class: 'm' }, minutes(r.secs))))));
   drawMap();
 }
 function drawMap() {
   map.o.left = innerWidth < 700 ? 66 : 96; map.range(0, 12, 0); if (!map.size()) return; map.draw(null, .1);
-  const box = $('dots'), hand = RC.hand(st), mine = st.mine.slice(-12).map(m => m.id), rows = [['Castles', RC.castles, 4], ['Riffs', RC.riffs, mine.length ? 2.5 : 1]]; if (mine.length) rows.push(['Yours', mine, 1]); box.replaceChildren();
-  for (const [name, ids, s] of rows) {
-    box.append(h('span', { class: 'row', style: `top:${map.Y(s)}px;width:${map.left - 18}px` }, name));
+  const box = $('dots'), hand = RC.hand(st), mine = st.mine.slice(-12).map(m => m.id), rows = [['Castles', RC.castles], ['Riffs', RC.riffs], ['Chords', RC.chords]], at = mine.length ? [4.6, 3.2, 1.8, .4] : [4.2, 2.5, .8]; if (mine.length) rows.push(['Yours', mine]); box.replaceChildren();
+  rows.forEach(([name, ids], r) => {
+    box.append(h('span', { class: 'row', style: `top:${map.Y(at[r])}px;width:${map.left - 18}px` }, name));
     ids.forEach((id, i) => { const p = RC.pieces[id], is = (st.log[id] || {}).passed ? 'done' : hand.includes(id) ? 'next' : '', a = map.X(i), b = map.X(i + 1);
-      box.append(h('button', { type: 'button', class: 'dot ' + is, 'data-s': p.kind === 'castles' ? 'castles' : p.style, 'aria-label': `${p.title}${is === 'done' ? ', yours' : is ? ', in hand' : ''}`, style: `left:${(a + b) / 2}px;top:${map.Y(s)}px;width:${b - a}px;height:${map.gap * 1.45}px`, on: { click: () => free(id) } }, h('i', {}, is && String(i + 1)))); });
-  }
+      box.append(h('button', { type: 'button', class: 'dot ' + is, 'data-s': p.kind === 'castles' ? 'castles' : p.style, 'aria-label': `${p.title}${is === 'done' ? ', yours' : is ? ', in hand' : ''}`, style: `left:${(a + b) / 2}px;top:${map.Y(at[r])}px;width:${b - a}px;height:${map.gap * 1.35}px`, on: { click: () => free(id) } }, h('i', {}, is && String(i + 1)))); });
+  });
 }
+
+/* ---------- listening: right notes light up, missed ones are remembered ---------- */
+const E = () => RC.ears(st), pct = v => Math.round(100 * v) + '%'; let score = null, shift = 0, refused = false, busy = false, turnNow = -1; const due = new Map();      /* due: notes announced to the ear and not answered yet */
+const judged = S => !S || !(S.hear || S.yours || S.easy);
+/* opens the microphone if the player wants it. After a no, the browser is not asked again until the player taps the button */
+async function hark(again) {
+  if (ear.on) return true; if (!ear.can || !E().on || (refused && !again)) return false; busy = true; const ok = await ear.start(E().lag, E().cents); busy = false; refused = !ok; controls(); return ok;
+}
+/* who plays and who listens in what comes next; more: the same set goes on after a pause */
+function arm(more) {
+  const S = run && run.set; due.clear(); ear.clear(); turnNow = -1; P.setLow(!(ear.on && judged(S))); if (!more) close(); if (!(ear.on && judged(S))) { score = null; neck.ear = false; P.only = 0; return; }
+  if (more && score) { shift += 1000; P.only = 0; P.setGuide(false); } else { score = new RC.Score(P.tl); shift = 0; if (P.loops === 1) P.setGuide(false); P.only = P.guideOn ? P.on ? P.round + 1 : 1 : 0; if (S && S.ask === 'broke') score.upto = S.loops; }      /* the app plays it once, then it is yours. From memory, the first few times are the ones that count */
+  neck.ear = true;
+}
+/* a note is coming: tell the ear what to expect, and what else is sounding around it */
+P.heed = (e, t, round) => {
+  const k = score && ear.on ? score.place.get(e.i) : undefined, r = round + shift; if (k === undefined) return;
+  const x = RC.expect(score.ev, k, round, (r, s) => P.at(r, s), (s, f) => P.rig.pitch(s, f)); if (x.w < .04 || RC.deaf(st, piece.id, e.key)) return verdict(r, e, { say: 'skip' });      /* too fast to tell apart, or not to be judged */
+  const id = r * 1000 + e.i; due.set(id, { e, r, own: x.own, end: P.at(round, e.step + e.len), lit: new Set() }); ear.due({ id, t, p: x.own.map(o => o.p), w: x.w, near: x.near, again: x.again, slid: x.slid });
+};
+ear.says = v => {
+  const q = due.get(v.id); if (!q || !score) return; const { e, r, own, lit } = q, light = i => { if (!lit.has(i)) { lit.add(i); own[i].n.forEach(n => neck.light(n, Math.max(0, q.end - P.now()), (r - shift) + '.' + e.i)); } };
+  if (v.lit !== undefined) return light(v.lit); due.delete(v.id); if (v.say === 'right') v.hit.forEach((h, i) => h && light(i));
+  if (v.got !== undefined || v.bad !== undefined) { const o = own[v.bad || 0]; v.note = o.n[0]; v.p = o.p[0]; if (v.bad !== undefined) v.which = o.n.map(n => e.notes.indexOf(n)); } verdict(r, e, v);
+};
+function verdict(r, e, v) {
+  score.tell(r, e.i, v); const ok = v.say === 'right', now = P.where(); if (ok || v.say === 'wrong' || v.say === 'half' || v.say === 'silent') if (!ok || !P.on || (now && now.round === r - shift)) tab.tell(e.at, ok, v.which);
+  if (score.tuned && P.on && score.tuned === (st.tune ? 1 : -1)) retune(score.tuned);
+}
+/* everything sounds a half step off: that is the tuning, not the player */
+function retune(by) {
+  const S = run && run.set, on = () => { if (S) ready(); else controls(); }; score = null; halt(); card({ title: `Your guitar sounds a half step ${by < 0 ? 'lower' : 'higher'}`, note: by < 0 ? 'Is it tuned down to E♭? Then I will listen for that.' : 'Is it in standard tuning? Then I will listen for that.', even: true, acts: [[by < 0 ? 'Yes, E♭' : 'Yes, E', () => { st.tune = by < 0 ? -1 : 0; P.setTune(st.tune); save(); if (S) put(S); else P.prep(); on(); }], ['No', on]] });
+}
+/* a set is over: keep what was heard, unless it was too little to go by */
+function close() { const s = score; if (!s || s.kept) return; s.kept = true; E().lag = ear.lag; E().cents = ear.off; if (!s.sure || s.tuned) return; const day = today(); for (const [key, ok] of s.log) RC.learn(st, day, piece.id, key, ok); RC.notice(st, day); save(); }
 
 /* ---------- the player ---------- */
 function put(S) {
-  const n = S.piece.bars.length, near = n > 4 ? RC.compile(Object.assign({}, S.piece, { bars: S.piece.bars.slice(S.a, S.b + 1) })) : S.piece;   /* long songs: zoom to the part being practised */
+  const n = S.piece.bars.length, part = !!run && n > 2, near = n > 4 ? RC.compile(Object.assign({}, S.piece, { bars: S.piece.bars.slice(S.a, S.b + 1) })) : S.piece;   /* long songs: zoom to the part being practised */
   let lo = near.lo, hi = near.hi; if (S.yours) for (let i = S.a; i <= S.b; i++) for (let t = 0; t < S.piece.bars[i].len; t++) for (const m of RC.palette(S, i, t) || []) { lo = Math.min(lo, m.f); hi = Math.max(hi, m.f); }
-  show('play'); piece = RC.pieces[S.id]; seen.clear(); paint(piece.style === 'warm' ? RC.pieces[RC.hand(st)[1]].style : piece.style); $('play').classList.toggle('four', n > 2); head();
-  P.load(S.piece, Object.assign({}, S, { guide: !!S.guide, band: !!S.band })); neck.range(lo, hi, piece.hand); neck.show(P.tl, piece.kind === 'own', S.cover ? seen : null); tab.show(S.piece, S.a, S.b, S.cover); tab.loose = S.yours === 'rhythm'; if (S.turns) tab.turn(S.turns[0]); dirty = true; controls();
+  show('play'); piece = RC.pieces[S.id]; seen.clear(); paint(piece.style === 'warm' ? RC.pieces[RC.hand(st)[0]].style : piece.style); $('play').classList.toggle('four', (part ? S.b - S.a + 1 : n) > 2); if (run) Object.assign(S, { rounds: 0, time: S.time || 0, enough: false, hints: 0 }); coach(''); head();
+  close(); score = null; due.clear(); ear.clear(); neck.ear = false; P.load(S.piece, Object.assign({}, S, { guide: !!S.guide, band: !!S.band, loops: S.take ? S.loops : 0 })); neck.range(lo, hi, piece.hand); neck.show(P.tl, piece.bare, S.cover ? seen : null); tab.show(S.piece, S.a, S.b, S.cover, part); tab.loose = S.yours === 'rhythm'; if (S.turns) tab.turn(S.turns[0]); dirty = true; controls();
 }
 /* the title first: it decides the height left for the tab */
 function head() {
-  const S = run && run.set, pips = $('pips'); $('pName').textContent = piece.title; $('pSet').textContent = S ? sub(S) : piece.why || RC.styleName[piece.style]; pips.replaceChildren(...(S && run.rows ? run.rows.map(r => h('i', { class: r.i < S.round ? 'was' : r.i === S.round ? 'is' : '' })) : []));
+  const S = run && run.set, many = run && run.rows.length > 1; $('pName').textContent = piece.title; $('pSet').textContent = S ? sub(S) : piece.why || kind(piece);
+  $('steps').hidden = !many; $('steps').replaceChildren(...(many ? run.rows.map((r, i) => h('button', { type: 'button', class: r.over ? 'was' : '', 'aria-current': i === run.r ? 'step' : null, 'aria-label': `Step ${i + 1}, ${small(r.name)}`, on: { click: () => jump(i) } }, String(i + 1))) : []));
   $('play').classList.toggle('free', !run); $('left').hidden = !run; $('meter').replaceChildren(...(run ? [] : [meter(piece)]));
 }
-const roundOf = S => run.rows ? (run.rows.find(r => r.i === S.round) || { name: 'Make it yours' }).name : 'Your set';
-const sub = S => S.hear ? 'Listen' : S.title === piece.title ? roundOf(S) : S.title;
+const now = () => run.rows[run.r], sub = S => S.hear && S.title === piece.title ? 'Listen' : S.title === piece.title ? now().name : S.title;
 function controls() {
-  $('bpm').textContent = P.bpm; $('guide').setAttribute('aria-pressed', !!P.guideOn); $('band').setAttribute('aria-pressed', !!P.bandOn); const moving = P.on || (wait && wait.secs && !wait.frozen);
-  $('pp').dataset.on = !!moving; $('pp').setAttribute('aria-label', moving ? 'Pause' : 'Play'); $('next').hidden = !run || !!wait; $('daily').hidden = !!run || !piece || piece.kind === 'warm' || RC.hand(st).includes(piece.id);
+  const S = run && run.set; $('bpm').textContent = P.bpm; $('guide').setAttribute('aria-pressed', !!P.guideOn); $('band').setAttribute('aria-pressed', !!P.bandOn); $('ear').hidden = !ear.can || !judged(S); $('ear').setAttribute('aria-pressed', ear.on); const moving = P.on || (wait && wait.secs && !wait.frozen);
+  $('pp').dataset.on = !!moving; $('pp').setAttribute('aria-label', moving ? 'Pause' : 'Play'); $('next').hidden = !S; $('next').classList.toggle('pri', !!S && !!S.enough); $('prev').hidden = !S || !before(); $('daily').hidden = !!run || !piece || piece.kind === 'warm' || RC.hand(st).includes(piece.id);
   $('play').classList.toggle('carded', !!wait && !wait.ask); $('play').classList.toggle('still', !!wait && (!wait.secs || !!wait.ask));                          /* a card or a question brings its own buttons */
 }
+/* one line from the coach, in place of the switches, for a few seconds */
+let coachTill = 0; function coach(text) { $('coach').textContent = text; $('play').classList.toggle('told', !!text); coachTill = performance.now() + 9000; }
 
-/* a session: the plan hands over one set at a time and is told how it went */
-function begin() {
-  P.unlock(); awake(true); const day = today(); run = { it: RC.day(st, day), day, rows: RC.outline(st, day), spent: 0, set: null };
-  run.all = run.rows.reduce((s, r) => s + r.secs, 0); run.set = run.it.next().value; put(run.set); if (st.seen) return ready(); st.seen = true; save();
-  card({ title: 'How to read the neck', note: 'The number on a dot is the finger: 1 index, 2 middle, 3 ring, 4 little, T thumb. When the ring closes on the dot, play it. The pick on the right shows which way to strum.', acts: [['Got it', ready]] });
+/* ---------- a session: six steps, and in each one a list of sets. A set goes round and round until you tap Next, and you can always go back ---------- */
+const session = (plan, rows) => ({ plan, rows: rows.map(r => Object.assign({ list: [], at: 0, it: null, over: false, used: 0 }, r)), r: 0, set: null, said: -1, first: 0 });
+/* the plan hands over the next set of a step, and is told how the one before it went */
+const feed = (R, answer) => { const r = R.it.next(answer); if (r.done) R.over = true; else R.list.push(r.value); save(); };
+/* opens step k where it was left. jump: somebody asked for it, so a finished one starts over */
+function enter(k, jump) {
+  for (; k < run.rows.length; k++) {
+    const R = run.rows[k]; if (R.over && !jump) continue; if (!R.it) { R.it = run.plan.open(R.k); feed(R); }
+    if (R.list.length) { R.at = R.over ? 0 : R.list.length - 1; run.r = k; run.set = R.list[R.at]; return true; }
+  }
+  run.set = null; return false;
 }
-function playSet() { P.unlock(); awake(true); back = 'riffs'; run = { it: RC.show(st), spent: 0, set: null }; step(); }
+/* the set before this one, in this step or in the one before */
+function before() { if (!run.set) return now(); const R = now(); if (R.at) return { r: run.r, at: R.at - 1 }; for (let k = run.r - 1; k >= 0; k--) if (run.rows[k].list.length) return { r: k, at: run.rows[k].list.length - 1 }; return null; }
+function begin(k) {
+  P.unlock(); awake(true); back = 'home'; const day = today(), plan = RC.plan(st, day); run = Object.assign(session(plan, plan.rows), { day }); if (!enter(k || 0, true)) return finish(); put(run.set);
+  const on = () => invite(k ? ready : tuneUp); if (st.seen) return on(); st.seen = true; save();
+  card({ title: 'How to read the neck', note: 'The number on a dot is the finger: 1 index, 2 middle, 3 ring, 4 little, T thumb. When the ring closes on the dot, play it. It goes round until you tap Next.', acts: [['Got it', on]] });
+}
+/* once: may it listen? From then on it remembers the answer */
+async function invite(then) {
+  const mine = run, on = () => run === mine && then(); if (!ear.can || E().on === false) return then(); if (E().on) { await hark(); return on(); }
+  card({ title: 'Shall I listen while you play?', note: 'Every note you hit lights up on the neck, and the moves you keep missing come back until they stick. Nothing is recorded and no sound leaves this device. I need the TV turned down.', even: true, acts: [['Listen', async () => { E().on = true; const ok = await hark(true); if (!ok) E().on = false; save(); if (run !== mine) return; if (ok) then(); else card({ title: 'No microphone', note: 'The browser said no. Everything works without it.', acts: [['Go on', ready]] }); }], ['Not now', () => { E().on = false; save(); then(); }]] });
+}
+/* before anything else: six strings */
+function tuneUp() { const mine = run; if (!ear.can || refused) return ready(); tune(() => { if (run !== mine) return; show('play'); dirty = true; ready(); }); }
+function playSet() { P.unlock(); awake(true); back = 'riffs'; run = session({ open: () => RC.show(st), told: '' }, [{ k: 0, name: 'Your set', secs: 0 }]); if (enter(0)) { put(run.set); ready(); } }
 function step(answer) {
-  const was = run.set; if (was) run.spent += was.secs; const r = run.it.next(answer), S = run.set = r.done ? null : r.value; if (run.rows) save(); const on = () => { if (S) { put(S); ready(); } else finish(); };
-  const L = was && st.log[was.id], n = L && L.run.length, told = was && { more: ['Clean. On to the next bars', ''], faster: [`Clean. Up to ${st.bpm[was.id]}`, ''], day: [`${n} of 3 clean days`, n === 2 ? 'One more like that and it is yours.' : 'No tab, first try, full speed.'], passed: [`${RC.pieces[was.id].title} is yours`, RC.dares[(RC.set(st).length - 1) % RC.dares.length]] }[was.said];
-  if (told) card({ title: told[0], note: told[1], acts: [['Go on', on]], secs: was.said === 'passed' ? 20 : 4 }); else on();
+  const R = now(), was = run.set; R.used += 6; if (R.at === R.list.length - 1 && !R.over) { was.took = was.time + 6; feed(R, answer); }
+  if (R.at < R.list.length - 1) run.set = R.list[++R.at]; else enter(run.r + 1); const on = () => { if (run.set) { put(run.set); ready(); } else finish(); }, t = run.plan.told, L = st.log[was.id], n = L && L.run.length;
+  const told = { more: ['Clean. On to the next bars', ''], faster: [`Clean. Up to ${st.bpm[was.id]}`, ''], day: [`${n} of 3 clean days`, n === 2 ? 'One more like that and it is yours.' : 'No tab, first try, full speed.'], passed: [`${RC.pieces[was.id].title} is yours`, RC.dares[(RC.set(st).length - 1) % RC.dares.length]] }[t];
+  if (told) card({ title: told[0], note: told[1], acts: [['Go on', on]], secs: t === 'passed' ? 20 : 4 }); else on();
 }
+function goBack() { const b = run && before(); if (!b || busy) return; quit(); if (run.set) { run.r = b.r; now().at = b.at; } run.set = now().list[now().at]; awake(true); put(run.set); ready(); }
+function jump(k) { if (busy) return; quit(); if (!enter(k, true)) return finish(); awake(true); put(run.set); ready(); }
+/* out of whatever is going on in this set */
+function quit() { halt(); if (score) { close(); score = null; } take.drop(); take.quiet(); hearing = ''; uncard(); $('ask').hidden = true; tab.ask(false); }
 function ready() {
-  const S = run.set, first = run.round !== S.round; run.round = S.round; const same = S.title === piece.title, o = { label: !same && first && roundOf(S), title: same ? sub(S) : S.title, note: S.note, acts: [['Play', go]], secs: first ? 10 : 6 };      /* the riff's name is already on top of the page */
+  const S = run.set, R = now(), many = run.rows.length > 1, fresh = many && run.said !== run.r; run.said = run.r; const title = S.title === piece.title ? sub(S) : S.title, o = { label: fresh && `Step ${run.r + 1} of ${run.rows.length}${title === R.name ? '' : ': ' + small(R.name)}`, title, note: S.note, acts: [['Play', go]], secs: fresh ? 10 : 6 };      /* the riff's name is already on top of the page */
   if (S.take && take.can) { const rec = ['Record it', () => tape()], just = ['Just play', go]; Object.assign(o, { acts: st.mic ? [rec, just] : [just, rec], secs: st.mic === undefined ? 0 : 10, even: st.mic === undefined }); }
   card(o);
 }
-function go() { if (run.set.take) { st.mic = st.mic === undefined ? false : st.mic; take.drop(); } P.unlock(); uncard(); P.play(); controls(); }
+function go() { if (run.set.take) { st.mic = st.mic === undefined ? false : st.mic; take.drop(); } uncard(); start(); }
+/* every way of pressing play ends here */
+async function start(more) { P.unlock(); const S = run && run.set, p = piece; if (judged(S)) await hark(); if (piece !== p || (run && run.set) !== S || $('play').hidden) return; arm(more); P.play(); controls(); }
 async function tape() {
-  P.unlock(); uncard(); const S = run.set, ok = await take.start(); if (!run || run.set !== S) return take.drop(); st.mic = ok; $('pSet').textContent = ok ? 'One take, recording' : 'No microphone, so just play'; run.first = 0; P.began = t => { run.first = t; }; P.play(); controls();
+  P.unlock(); uncard(); const S = run.set; await hark(); const ok = await take.start(ear.on && ear.mic); if (!run || run.set !== S) return take.drop(); st.mic = ok; $('pSet').textContent = ok ? 'One take, recording' : 'No microphone, so just play'; run.first = 0; arm(); P.began = t => { run.first = t; }; P.play(); controls();
 }
-P.ended = async () => {
-  busyTill = performance.now() + 1500; if (hearing) { hearing = ''; take.quiet(); return controls(); } if (!run) return controls();
-  const S = run.set; neck.peek = null; tab.open(); dirty = true; if (S.take) { markDay(); S.taped = take.rec ? await take.stop(run.first) : false; if (!run || run.set !== S) return; } if (S.ask) ask(S); else step();
-};
-/* the question under the tab. Nobody has to answer: after a while the careful answer is taken */
-function ask(S) {
-  const bars = S.ask === 'broke' || S.ask === 'spot', looked = seen.size ? Math.min(...seen) : null, yes = v => () => answer(v), listen = [S.taped && ['Hear my take', 'tg', () => hear('mine')], S.ask === 'spot' && ['Hear the app', 'tg', () => hear('app')]].filter(Boolean);
-  const text = { broke: 'Where did it break? Tap the bar.', spot: 'One spot for next time? Tap the bar.', five: 'Five clean in a row?', clean: 'Clean all the way?' }[S.ask], acts = bars ? [[S.ask === 'broke' ? 'Nowhere' : 'None', 'pri', yes(-1)]] : [['Not yet', 'line', yes(false)], ['Yes', 'pri', yes(true)]];
-  wait = { ask: S.ask, secs: S.taped ? 0 : bars ? 20 : 12, left: S.taped ? 0 : bars ? 20 : 12, acts: [], late: yes(S.ask === 'broke' ? looked : S.ask === 'spot' ? -1 : false) };
-  $('ask').replaceChildren(h('p', {}, text), ...listen.map(([t, c, fn]) => h('button', { type: 'button', class: c, 'data-hear': t === 'Hear my take' ? 'mine' : 'app', 'aria-pressed': false, on: { click: fn } }, t)), h('span', { class: 'gap' }), ...acts.map(([t, c, fn]) => button(t, c, fn)), h('div', { class: 'fuse', id: 'fuse', hidden: !wait.secs }));
-  $('ask').hidden = false; tab.ask(bars, looked === null ? -1 : looked); controls();
+/* stops, and remembers how often this set went round and for how long */
+const tally = (rounds, secs) => { const S = run && run.set; if (S) { S.rounds += rounds; S.time += secs; now().used += secs; } };
+function halt() { const w = P.on && !hearing && P.where(); if (w) tally(w.round < 0 ? 0 : w.round + w.step / P.tl.len, Math.max(0, P.now() - P.leadFrom)); P.stop(); }
+/* only a take comes to an end by itself */
+P.ended = () => { busyTill = performance.now() + 1500; if (hearing) { hearing = ''; take.quiet(); return controls(); } if (!run) return controls(); tally(P.loops, P.loops * P.loopSecs + 240 / P.bpm); over(); };
+function next() { if (!run || busy) return; if (!wait) return over(); if (wait.ask || !wait.secs) return; uncard(); step(); }
+/* Next, or the end of a take: what became of this set? */
+async function over() {
+  const S = run.set, s = score, bars = S.ask === 'broke' || S.ask === 'spot', gone = () => !run || run.set !== S; halt(); neck.peek = null; tab.open(); coach(''); dirty = true;
+  if (s) { busy = true; await ear.settled(); busy = false; if (gone()) return; if (s.tuned === (st.tune ? 1 : -1)) return retune(s.tuned); close(); score = null; }
+  if (S.take) { S.taped = take.rec ? await take.stop(run.first) : false; if (gone()) return; }
+  const n = S.rounds, sure = !!s && s.sure, on = () => bars ? n > .9 || (S.take && n > .5) ? ask(S, sure ? s : null, !!s) : step() : step(n < (S.ask && !sure ? 1.9 : .9) ? undefined : !S.ask || !sure || (S.ask === 'five' ? s.best > 4 : s.clean));      /* without listening, Next means: that went well */
+  if (s && n > 1.9) run.deaf = sure ? 0 : (run.deaf || 0) + 1;
+  if (s && run.deaf === 2) { run.deaf = 3; card({ title: 'I can hardly hear you', note: 'Come closer, or turn the TV down. The microphone button stops me listening.', acts: [['Go on', on]] }); } else on();
 }
-function answer(v) { P.stop(); take.drop(); hearing = ''; wait = null; $('ask').hidden = true; tab.ask(false); controls(); step(v); }
+/* the question under the tab. s: what was heard, if it listened; then the answer is already filled in. It waits, and the same thing can always be played again */
+function ask(S, s, tried) {
+  const broke = S.ask === 'broke', looked = seen.size ? Math.min(...seen) : null, listen = [S.taped && ['Hear my take', 'mine'], !broke && ['Hear the app', 'app']].filter(Boolean); let at = looked === null ? -1 : looked, text = broke ? 'Where did it break? Tap the bar.' : 'One spot for next time? Tap the bar.', acts = [[broke ? 'Nowhere' : 'None', 'pri', () => answer(-1)]];
+  if (s) {
+    if (!broke || looked === null) at = broke ? s.broke() : s.worst(); const tip = RC.hintText(s.hint(at)), bar = `Bar ${at + 1}`;
+    if (!broke) { text = at < 0 ? 'Every note right. One spot for next time?' : `Most misses: ${small(bar)}. ${tip}`; if (at >= 0) acts = [['None', 'line', () => answer(-1)], [bar + ' next time', 'pri', () => answer(at)]]; }
+    else { if (S.first === undefined) S.first = at; const v = S.first; text = at >= 0 ? `${bar} broke. ${tip}` : v < 0 ? `Clean, ${pct(s.share)} right.` : `Clean this time. Bar ${v + 1} comes next.`; acts = [at >= 0 && ['It was fine', 'line', () => { RC.doubt(st, S.id, s.missed); save(); answer(-1); }], ['Go on', 'pri', () => answer(v)]].filter(Boolean); }      /* the first try of the day is the one that counts */
+  } else if (tried) text = 'I could not hear that. ' + text;
+  wait = { ask: S.ask, secs: 0, acts: [] }; $('ask').replaceChildren(h('p', {}, text), ...listen.map(([t, who]) => h('button', { type: 'button', class: 'tg', 'data-hear': who, 'aria-pressed': false, on: { click: () => hear(who) } }, t)), h('span', { class: 'gap' }), ...[['Again', 'line', again], ...acts].map(([t, c, fn]) => button(t, c, fn)));
+  $('ask').hidden = false; tab.ask(true, at); controls();
+}
+const answered = () => { P.stop(); take.drop(); hearing = ''; wait = null; $('ask').hidden = true; tab.ask(false); };
+function answer(v) { answered(); controls(); step(v); }
+function again() { answered(); put(run.set); if (run.set.take) ready(); else start(); }
 /* my take and the app's, one after the other, with the tab running along */
 function hear(who) {
-  const S = run.set, same = hearing === who; P.stop(); take.quiet(); hearing = same ? '' : who; wait.secs = 0; $('fuse').hidden = true; document.querySelectorAll('#ask [data-hear]').forEach(b => b.setAttribute('aria-pressed', b.dataset.hear === hearing)); if (same) return;
+  const S = run.set, same = hearing === who; P.stop(); take.quiet(); score = null; neck.ear = false; P.setLow(true); hearing = same ? '' : who; document.querySelectorAll('#ask [data-hear]').forEach(b => b.setAttribute('aria-pressed', b.dataset.hear === hearing)); if (same) return;
   P.unlock(); P.load(S.piece, Object.assign({}, S, { bpm: P.bpm, guide: 1, band: 1 })); if (who === 'mine') { P.mute(); P.began = t => take.play(t); } P.play(false); controls();
 }
-function markDay() { if (run.rows && st.days[st.days.length - 1] !== run.day) { st.days.push(run.day); save(); } }
-function finish() { P.stop(); awake(false); if (!run.rows) return card({ title: 'That was your set', acts: [['Again', playSet], ['Finish', leave]] }); markDay(); card({ title: 'Done for today', note: RC.tomorrow(st), acts: [['Finish', leave]] }); }
-function leave() { P.stop(); take.drop(); hearing = ''; uncard(); $('ask').hidden = true; awake(false); if (run && run.rows && run.set && run.set.round >= 2) markDay(); run = null; piece = null; if (back === 'riffs') riffs(); else home(); back = 'home'; pull(); }
+/* three minutes make a day, or less when the whole day is only five */
+const played = () => run.rows.reduce((s, r) => s + r.used, 0);
+function markDay() { if (!run.day) return false; if (st.days[st.days.length - 1] === run.day) return true; if (played() < Math.min(180, .4 * run.rows.reduce((s, r) => s + r.secs, 0))) return false; st.days.push(run.day); save(); return true; }
+function finish() {
+  P.stop(); awake(false); run.set = null; if (!run.day) return card({ title: 'That was your set', acts: [['Again', playSet], ['Finish', leave]] }); const ok = markDay(), d = RC.heard(st, run.day).today;
+  card({ title: ok ? 'Done for today' : 'That was quick', note: ok ? `${d && d[1] > 9 ? pct(d[0] / d[1]) + ' of your notes were right. ' : ''}${RC.tomorrow(st, run.day)}` : 'Three minutes of playing make a day.', acts: [['Finish', leave]] }); head();
+}
+function leave() { if (run || piece) quit(); ear.stop(); untune(); awake(false); if (run) markDay(); run = null; piece = null; if (back === 'riffs') riffs(); else if (back === 'heard') progress(); else home(); back = 'home'; pull(); }
+
+/* ---------- the tuner ---------- */
+let after = null;                                          /* what comes when the strings are right */
+async function tune(then) {
+  after = then; show('tuner'); $('tuned').textContent = run ? 'Skip' : 'Done'; $('tuned').className = 'line'; P.unlock(); const set = () => seg($('tune'), st.tune, v => { st.tune = v; P.setTune(v); save(); tuner.retune(v); set(); }); set();
+  const ok = await tuner.open(ear.on ? ear.src : null); if (after === then && !ok) $('peg').textContent = 'No microphone. Tap a string to hear how it should sound.';
+}
+tuner.says = (words, all) => { $('peg').textContent = words; $('tuned').className = all ? 'pri' : 'line'; if (run) $('tuned').textContent = all ? 'Go on' : 'Skip'; if (all && run) { const f = after; setTimeout(() => { if (after === f && tuner.L.all) tuned(); }, 1400); } };
+const untune = () => { after = null; tuner.close(); };
+function tuned() { const f = after; untune(); if (f) f(); }
 
 /* one riff on its own, round and round: for the sofa */
 function free(id) { back = $('riffs').hidden ? 'home' : 'riffs'; run = null; P.unlock(); awake(true); const p = RC.pieces[id]; piece = p; uncard(); put({ id, piece: p, a: 0, b: p.bars.length - 1, bpm: RC.workBpm(p, st), loops: 0, guide: true, band: false }); }
 function pickBar(i) {
-  if (wait && (wait.ask === 'broke' || wait.ask === 'spot')) { if (i >= run.set.a && i <= run.set.b) answer(i); return; } if (wait) return;
+  if (wait && wait.ask) { if (i >= run.set.a && i <= run.set.b) answer(i); return; } if (wait) return;
   if (run) { if (run.set.cover && !seen.has(i)) { seen.add(i); tab.peek(i); dirty = true; } return; }           /* stuck: look at that bar, and only that one */
   const n = piece.bars.length; let a = i, b = i; if (P.a === i && P.b === i) { a = 0; b = n - 1; } else if (P.a === P.b && Math.abs(P.a - i) === 1) { a = Math.min(P.a, i); b = Math.max(P.a, i); }
-  const on = P.on; put({ id: piece.id, piece, a, b, bpm: P.bpm, guide: P.guideOn, band: P.bandOn, loops: 0 }); if (on) P.play(); controls();
+  const on = P.on; put({ id: piece.id, piece, a, b, bpm: P.bpm, guide: P.guideOn && !score, band: P.bandOn, loops: 0 }); if (on) start(); controls();
 }
 function toggle() {
-  if (wait) { if (wait.ask) return; if (wait.secs) wait.frozen = !wait.frozen; else if (wait.acts.length === 1) wait.acts[0][1](); return controls(); }
-  if (P.on && run && run.set.take) { P.stop(); take.drop(); return ready(); }                                   /* a take is all or nothing */
-  if (P.on) { if (P.loops) P.loops = Math.max(1, P.loops - Math.max(0, (P.where() || {}).round || 0)); P.stop(); busyTill = performance.now() + 1500; } else { P.unlock(); P.play(); } controls();
+  if (busy) return; if (wait) { if (wait.ask) return; if (wait.secs) wait.frozen = !wait.frozen; else if (wait.acts.length === 1) { const f = wait.acts[0][1]; uncard(); f(); } return controls(); }
+  if (P.on && run && run.set.take) { halt(); take.drop(); put(run.set); return ready(); }                     /* a take is all or nothing */
+  if (P.on) { halt(); due.clear(); ear.clear(); if (!run) close(); busyTill = performance.now() + 1500; } else start(!!run && !!score); controls();
 }
 /* a change of speed counts for this riff from now on, except when it is only for listening */
-function speed(by) { const old = P.bpm; P.setBpm(P.bpm + by); if (run) { const S = run.set; S.bpm = P.bpm; if (!S.hear) { st.bpm[S.id] = Math.max(30, Math.min(piece.bpm[1] * 1.2, RC.workBpm(piece, st) * P.bpm / old)); save(); } } controls(); }
+function speed(by) { const old = P.bpm; P.setBpm(P.bpm + by); if (run && run.set) { const S = run.set; S.bpm = P.bpm; if (!S.hear) { st.bpm[S.id] = Math.max(30, Math.min(piece.bpm[1] * 1.2, RC.workBpm(piece, st) * P.bpm / old)); save(); } } controls(); }
 
-/* the paper card between sets; it moves on by itself so your hands can stay on the guitar */
+/* the paper card between sets: what comes, and a moment to put your hands back on the guitar */
 function card(o) {
-  wait = Object.assign({ acts: [], frozen: false, left: o.secs || 0 }, o);
+  wait = Object.assign({ acts: [], frozen: false, left: o.secs || 0 }, o); coach('');
   $('card').replaceChildren(h('div', { class: 'say' }, o.label && h('p', { class: 'lab' }, o.label), h('h2', {}, o.title), o.note && h('p', { class: 'n' }, o.note)), h('div', { class: 'acts' }, o.acts.map(([t, fn], i) => button(t, o.even || i ? 'even' : 'pri', () => { P.unlock(); uncard(); fn(); }))), h('div', { class: 'fuse', id: 'fuse', hidden: !o.secs }));
-  $('ask').replaceChildren(); $('card').hidden = false; dirty = true; controls();
+  $('ask').hidden = true; $('ask').replaceChildren(); $('card').hidden = false; dirty = true; controls();
 }
 function uncard() { wait = null; $('card').hidden = true; $('card').replaceChildren(); dirty = true; controls(); }
 
+/* enough of this one: Next lights up, and one line says why. Nobody is sent on */
+function nudge(S, pos) {
+  if (S.take || !pos || pos.round < 0) return; const n = S.rounds + pos.round + pos.step / P.tl.len, s = score, five = s && S.ask === 'five', tries = s ? s.passes.length : 0;
+  if (five && s.run < 5 && tries >= 6 * (S.hints + 1)) { S.hints++; coach(RC.hintText(s.hint(-1)) || 'Not clean yet. Try it slower.'); }
+  if (S.enough || (five ? s.run < 5 : n < S.loops + (s && S.guide ? 1 : 0))) return; S.enough = true; controls();
+  coach(five ? 'Five in a row. Next, or play on.' : s && S.ask === 'clean' && s.sure ? s.clean ? 'Clean. Next, or play on.' : RC.hintText(s.hint(-1)) || `${pct(s.share)} right. Next, or play on.` : S.ask === 'five' || S.ask === 'clean' ? 'Clean? Tap Next. Not yet? Play on.' : S.ask === 'broke' ? 'Tap Next, and tell me how it went.' : S.hear ? 'Got it in your ear? Tap Next.' : 'Tap Next when you like.');
+}
 let last = 0;
 function frame(t) {
   requestAnimationFrame(frame); const dt = Math.min(.25, (t - last) / 1000); last = t; if ($('play').hidden) return;
-  if (wait && wait.secs && !wait.frozen) { wait.left -= dt; const f = $('fuse'); if (f) f.style.transform = `scaleX(${Math.max(0, wait.left / wait.secs)})`; if (wait.left <= 0) { const w = wait; if (w.ask) return w.late(); uncard(); w.acts[0][1](); } }
-  const pos = P.where(), S = run && run.set;
+  if (wait && wait.secs && !wait.frozen) { wait.left -= dt; const f = $('fuse'); if (f) f.style.transform = `scaleX(${Math.max(0, wait.left / wait.secs)})`; if (wait.left <= 0) { const w = wait; uncard(); w.acts[0][1](); } }
+  const pos = P.where(), S = run && run.set, say = t => { if ($('pSet').textContent !== t) $('pSet').textContent = t; };
+  if (P.only && pos && pos.round >= P.only) { P.only = 0; P.setGuide(false); controls(); } if (score && pos && pos.round !== turnNow) { turnNow = pos.round; tab.hide(); }
+  if (ear.on) $('ear').style.setProperty('--lv', Math.min(1, Math.sqrt(ear.level) * 1.8).toFixed(2)); if (coachTill && performance.now() > coachTill) { coachTill = 0; coach(''); coachTill = 0; }
   if (pos || dirty || neck.taps.length || performance.now() < busyTill) { neck.draw(pos, P.p ? P.spStep : .1, S && S.yours ? offer(S, pos) : null); if (P.tl) tab.follow(P.tl, pos); dirty = false; }
-  if (!S) return; if (S.turns) tab.turn(S.turns[pos && pos.round > 0 ? pos.round % 2 : 0]);
-  if (S.ask === 'five' && !wait) { const s = `${S.title}, ${Math.min(S.loops, S.loops - P.loops + Math.max(0, pos ? pos.round : 0) + 1)} of ${S.loops}`; if ($('pSet').textContent !== s) $('pSet').textContent = s; }
-  if (run.rows) { const now = pos && pos.round >= 0 ? Math.min(S.secs, (S.loops - P.loops + pos.round) * P.loopSecs) : 0, m = `${Math.max(1, Math.ceil((run.all - run.spent - now) / 60))} min left`; if ($('left').textContent !== m) $('left').textContent = m; } else $('left').textContent = '';
+  if (score && !wait && !(S && S.ask === 'five') && score.right + score.wrong > 7) say(`${S ? sub(S) + ', ' : ''}${pct(score.share)} right`);
+  if (!S) return; if (S.turns) tab.turn(S.turns[pos && pos.round > 0 ? pos.round % 2 : 0]); if (P.on && !wait) nudge(S, pos);
+  if (S.ask === 'five' && !wait) { const n = Math.floor(S.rounds + Math.max(0, pos ? pos.round : 0)) + 1; say(`${S.title}, ${!score ? n > S.loops ? `${n} times` : `${n} of ${S.loops}` : P.only ? 'listen first' : `${score.run} in a row`}`); }
+  if (run.day) { const R = now(), live = P.on && P.t0 !== null ? Math.max(0, P.now() - P.leadFrom) : 0, m = `${Math.max(1, Math.ceil((Math.max(0, R.secs - R.used - live) + run.rows.slice(run.r + 1).reduce((s, r) => s + (r.over ? 0 : r.secs), 0)) / 60))} min left`; if ($('left').textContent !== m) $('left').textContent = m; } else $('left').textContent = '';
 }
 /* your turn: the notes on offer right now, or faintly the ones that are coming */
 function offer(S, pos) {
@@ -171,8 +278,26 @@ function riffs() {
   const group = (name, items, act) => items.length && box.append(h('section', {}, h('h2', {}, name, act), h('ul', {}, items)));
   group('Your set', set.map(id => row(RC.pieces[id], kind(RC.pieces[id]))), button('Play my set', 'line', playSet));
   group('Your songs', st.mine.map(m => { let sure = false; return row(RC.pieces[m.id], RC.hand(st).includes(m.id) ? 'In your daily practice' : 'Added by you', button('Remove', 'rm', ev => { if (!sure) { sure = true; ev.target.textContent = 'Tap again to remove'; return; } st.mine = st.mine.filter(x => x.id !== m.id); delete st.log[m.id]; delete st.bpm[m.id]; delete RC.pieces[m.id]; save(); riffs(); })); }));
-  const rest = ids => ids.filter(id => !set.includes(id)); group('Castles, step by step', rest(RC.castles).map(id => row(RC.pieces[id], RC.pieces[id].why))); group('Riffs', rest(RC.riffs).map(id => row(RC.pieces[id], kind(RC.pieces[id])))); group('Warm-ups', RC.warm.map(id => row(RC.pieces[id], RC.pieces[id].why)));
+  const rest = ids => ids.filter(id => !set.includes(id)); group('Castles, step by step', rest(RC.castles).map(id => row(RC.pieces[id], RC.pieces[id].why))); group('Riffs', rest(RC.riffs).map(id => row(RC.pieces[id], kind(RC.pieces[id])))); group('Chords', rest(RC.chords).map(id => row(RC.pieces[id], kind(RC.pieces[id])))); group('Warm-ups', RC.warm.map(id => row(RC.pieces[id], RC.pieces[id].why)));
 }
+/* ---------- how it is going: the share of right notes day by day, the moves that keep going wrong, and which kinds of move those are ---------- */
+const inDays = (due, day) => { const n = Math.round((new Date(due) - new Date(day)) / 864e5); return n < 1 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`; }, shortDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en', { month: 'short', day: 'numeric' });
+function progress() {
+  show('heard'); paint('hendrix'); const day = today(), H = RC.heard(st, day), D = H.days, last = D[D.length - 1], tell = d => { $('pct').textContent = pct(d.share); $('pctL').textContent = `right ${d.day === day ? 'today' : 'on ' + shortDay(d.day)}, ${d.n} notes`; }; tell(last); trend(D, tell);
+  $('spots').replaceChildren(...H.spots.map(m => h('li', {}, h('button', { type: 'button', class: 'open', on: { click: () => drill(m) } }, h('span', { class: 't' }, m.name), h('span', { class: 'l' }, `${m.title}, bar ${m.bar + 1}`), h('span', { class: 'm' }, m.share !== null && h('b', {}, pct(m.share)), h('span', { class: 'due' }, inDays(m.due, day))))))); $('noSpots').hidden = !!H.spots.length;
+  $('kinds').replaceChildren(...H.kinds.map(k => h('li', {}, h('span', {}, k.name), h('span', { class: 'meter' }, h('i', { style: `width:${100 * k.share}%` })), h('b', {}, pct(k.share))))); $('kindBox').hidden = !H.kinds.length;
+}
+/* one line, one point for each practice day; touch it to read a day */
+function trend(D, tell) {
+  const box = $('trend'), NS = 'http://www.w3.org/2000/svg', el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t) e.textContent = t; return e; }; box.hidden = D.length < 2; box.replaceChildren(); if (D.length < 2) return;
+  const W = box.clientWidth, Hh = 210, L = 48, R = 14, T = 14, B = 30, low = Math.min(.75, Math.floor(Math.min(...D.map(d => d.share)) * 4) / 4), X = i => L + (W - L - R) * i / (D.length - 1), Y = v => T + (Hh - T - B) * (1 - (v - low) / (1 - low)), svg = el('svg', { width: W, height: Hh, role: 'img', 'aria-label': `Right notes by day: ${D.map(d => `${shortDay(d.day)} ${pct(d.share)}`).join(', ')}` });
+  for (let v = low; v < 1.01; v += .25) svg.append(el('line', { x1: L, x2: W - R, y1: Y(v), y2: Y(v), class: 'gr' }), el('text', { x: L - 10, y: Y(v) + 5, class: 'ax e' }, pct(v))); svg.append(el('text', { x: L, y: Hh - 6, class: 'ax' }, shortDay(D[0].day)), el('text', { x: W - R, y: Hh - 6, class: 'ax e' }, shortDay(D[D.length - 1].day)));
+  const at = el('line', { y1: T, y2: Hh - B, class: 'at' }), dot = el('circle', { r: 6, class: 'pt' }), put = i => { for (const k of ['x1', 'x2']) at.setAttribute(k, X(i)); dot.setAttribute('cx', X(i)); dot.setAttribute('cy', Y(D[i].share)); tell(D[i]); at.style.display = i === D.length - 1 ? 'none' : ''; };
+  svg.append(at, el('path', { d: 'M' + D.map((d, i) => `${X(i).toFixed(1)} ${Y(d.share).toFixed(1)}`).join('L'), class: 'ln2' }), dot); put(D.length - 1); box.append(svg);
+  svg.onpointerdown = svg.onpointermove = e => { const x = e.clientX - svg.getBoundingClientRect().left; put(Math.max(0, Math.min(D.length - 1, Math.round((x - L) / (W - L - R) * (D.length - 1))))); }; svg.onpointerleave = () => put(D.length - 1);
+}
+/* one weak move on its own, round and round */
+function drill(m) { back = 'heard'; run = null; P.unlock(); awake(true); const p = RC.pieces[m.id]; piece = p; uncard(); put({ id: m.id, piece: RC.drill(p, m.key), a: 0, b: 0, bpm: Math.max(30, Math.round(RC.workBpm(p, st) * .85)), loops: 0, guide: true, band: false, title: m.name }); $('pSet').textContent = m.name; }
 let info = null;
 const say = (t, bad) => { $('msg').textContent = t; $('msg').classList.toggle('bad', !!bad); };
 $('file').onchange = async ev => {
@@ -181,24 +306,37 @@ $('file').onchange = async ev => {
   catch (e) { say(e.message, true); } ev.target.value = '';
 };
 function span() { const a = RC.firstBar(info.score, +$('track').value); $('from').max = $('to').max = info.bars; $('from').value = a + 1; $('to').value = Math.min(info.bars, a + 8); $('spanBox').hidden = false; }
-$('text').oninput = () => { info = null; const on = !!$('text').value.trim(); $('more').hidden = !on; $('trackBox').hidden = $('spanBox').hidden = true; $('bpmBox').hidden = false; say(''); };
+$('text').oninput = () => { info = null; const t = $('text').value; if (RC.isLink(t)) { if (gift(t)) $('add').reset(); return; } const on = !!t.trim(); $('more').hidden = !on; $('trackBox').hidden = $('spanBox').hidden = true; $('bpmBox').hidden = false; say(''); };
 $('add').onsubmit = ev => {
   ev.preventDefault(); let p; try {
     if (info) { const a = Math.max(1, +$('from').value || 1), b = Math.min(info.bars, Math.max(a, +$('to').value || a)); p = RC.fromScore(info, +$('track').value, a - 1, b - 1, $('name').value.trim()); } else p = RC.fromText($('text').value, $('name').value.trim(), Math.max(40, Math.min(200, +$('bpmIn').value || 80)));
   } catch (e) { return say(e.message, true); }
-  st.mine.push(p); RC.pieces[p.id] = RC.compile(p); RC.choose(st, p.id); save(); $('add').reset(); $('more').hidden = true; info = null; say(''); riffs(); free(p.id);
+  $('add').reset(); $('more').hidden = true; info = null; say(''); riffs(); keepSong(p);
 };
+/* a new song goes straight into the daily practice, and opens. The same song again: the new version replaces the old, and what you know of it stays */
+function keepSong(p) { const i = st.mine.findIndex(m => m.id === p.id); if (i < 0) st.mine.push(p); else st.mine[i] = p; RC.pieces[p.id] = RC.compile(p); if (i < 0 || !RC.hand(st).includes(p.id)) RC.choose(st, p.id); save(); free(p.id); }
+/* a song that came in a link: opened, or pasted into the box */
+function gift(link) { try { const p = RC.fromLink(link); say(''); keepSong(p); return true; } catch (e) { riffs(); say(e.message, true); return false; } }
+function opened() { if (!RC.isLink(location.hash)) return false; const link = location.hash; history.replaceState(null, '', location.pathname + location.search); if (run) { quit(); run = null; } untune(); gift(link); return true; }
+addEventListener('hashchange', opened);
 
 /* ---------- buttons ---------- */
-$('toRiffs').onclick = riffs; $('fromRiffs').onclick = home; $('close').onclick = leave; $('pp').onclick = toggle; $('slower').onclick = () => speed(-2); $('faster').onclick = () => speed(2);
-$('guide').onclick = () => { P.setGuide(!P.guideOn); controls(); }; $('band').onclick = () => { P.setBand(!P.bandOn); controls(); }; $('next').onclick = () => { P.stop(); P.ended(); };
+$('toRiffs').onclick = riffs; $('toTune').onclick = () => { awake(true); tune(() => { awake(false); home(); }); }; $('tuned').onclick = tuned; $('fromTuner').onclick = leave; $('fromRiffs').onclick = $('fromHeard').onclick = home; $('toHeard').onclick = progress; $('close').onclick = leave; $('pp').onclick = toggle; $('slower').onclick = () => speed(-2); $('faster').onclick = () => speed(2);
+$('guide').onclick = () => { P.only = 0; P.setGuide(!P.guideOn); controls(); };
+$('ear').onclick = async () => {
+  if (busy) return; coach(''); const S = run && run.set, off = () => { score = null; neck.ear = false; P.only = 0; P.setLow(true); }; if (ear.on) { E().on = false; close(); off(); ear.stop(); if (!S || S.guide) P.setGuide(true); save(); return controls(); }
+  P.unlock(); E().on = true; const ok = await hark(true); if (!ok) { E().on = false; $('pSet').textContent = 'No microphone: the browser said no.'; } save(); if (ok && P.on) arm(); controls();
+};
+ear.lost = () => { score = null; neck.ear = false; P.setLow(true); controls(); };
+$('band').onclick = () => { P.setBand(!P.bandOn); controls(); }; $('next').onclick = next; $('prev').onclick = goBack;
 $('daily').onclick = () => { RC.choose(st, piece.id); save(); head(); controls(); };
 $('neck').addEventListener('pointerdown', e => { const q = neck.touch(e.clientX, e.clientY); if (!q) return; e.preventDefault(); if (P.on) return; P.tap(q.s, q.f); neck.tapped(q.s, q.f, st.tune); controls(); });
-addEventListener('keydown', e => { if ($('play').hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (e.code === 'Space') { e.preventDefault(); if (e.target.blur) e.target.blur(); toggle(); } else if (e.key === 'ArrowUp') speed(2); else if (e.key === 'ArrowDown') speed(-2); else if (e.key === 'Escape') leave(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (P.on) { if (hearing) hear(hearing); else toggle(); } if (wait && wait.secs) { wait.frozen = true; controls(); } } else if (!$('play').hidden) { awake(true); if (wait && wait.ask) wait.frozen = false; } else pull(); });
+/* a pedal that turns pages sends the same keys */
+addEventListener('keydown', e => { if ($('play').hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; const k = e.key; if (e.code === 'Space') { e.preventDefault(); if (e.target.blur) e.target.blur(); toggle(); } else if (k === 'ArrowUp') speed(2); else if (k === 'ArrowDown') speed(-2); else if (k === 'ArrowRight' || k === 'PageDown') { e.preventDefault(); if (wait && wait.secs) { const f = wait.acts[0][1]; uncard(); f(); } else next(); } else if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); goBack(); } else if (k === 'Escape') leave(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (P.on) { if (hearing) hear(hearing); else toggle(); } if (!$('tuner').hidden) tuner.close(); if (ear.on) { ear.stop(); controls(); } if (wait && wait.secs) { wait.frozen = true; controls(); } } else if (!$('tuner').hidden) { awake(true); if (run) hark().then(() => after && tune(after)); else tune(after); } else if (!$('play').hidden) awake(true); else pull(); });
 const fit = new ResizeObserver(() => { if (!$('home').hidden) drawMap(); if (!$('play').hidden) { tab.render(); dirty = true; } }); fit.observe(document.body); fit.observe($('tab'));
 document.fonts && document.fonts.ready.then(() => { map.board = neck.board = null; if (!$('home').hidden) drawMap(); dirty = true; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-RC.app = { P, take, get st() { return st; }, home, free, begin, step, answer, state: () => ({ run, wait, on: P.on, piece: piece && piece.id, seen: [...seen], hearing }) };
-home(); pull(); requestAnimationFrame(frame);
+RC.app = { P, take, ear, tuner, get score() { return score; }, get st() { return st; }, home, free, begin, step, next, goBack, jump, answer, state: () => ({ run, wait, on: P.on, piece: piece && piece.id, seen: [...seen], hearing }) };
+if (!opened()) home(); pull(); requestAnimationFrame(frame);
 })();

@@ -1,5 +1,6 @@
 /* The teaching content: every exercise, how one day's fifteen minutes are put together, and when a riff is yours.
    Note writing:  <count> <notes> <length in steps>
+     count  = 1, 1e, 1&, 1a, 2 ...  or @ and the step, counted from 0:  @4  @10.667
      notes  = String+fret:finger, joined by "+"   e.g.  E3:T+G4:2
      > in front: dig in,  < in front: barely touch it   (without them the beat and the style decide)
      ^ hammer-on or pull-off from the last note on that string,  / slide from it
@@ -14,6 +15,7 @@ RC.STRINGS = ['E', 'A', 'D', 'G', 'B', 'e'];
 
 const NOTE = /^([\^\/])?([EADGBe])(\d+)(?::([T0-4]))?(?:(b|r)([\d.]+))?(~)?(?:=([\d.]+))?$/;
 function count(c, spb) {
+  if (c[0] === '@' && c.length > 1 && isFinite(c.slice(1))) return +c.slice(1);
   const m = /^(\d)(e|&|a)?$/.exec(c);
   if (!m) throw new Error('bad count "' + c + '"');
   const off = spb === 3 ? { '&': 1, a: 2 } : { e: 1, '&': 2, a: 3 };
@@ -36,7 +38,7 @@ function events(text, spb) {
   });
 }
 /* how hard each stroke is picked, 0 to 1. A player leans on the beat, a jazz player between the beats, and a melody rises and falls */
-const LEAN = { hendrix: [.76, .56, .66, .56, .06], city: [.7, .54, .62, .54, .1], funk: [.74, .54, .64, .56, .12], blues: [.74, .58, .64, .58, .04], jazz: [.6, .6, .7, .7, 0] };
+const LEAN = { hendrix: [.76, .56, .66, .56, .06], city: [.7, .54, .62, .54, .1], bossa: [.62, .56, .62, .56, 0], funk: [.74, .54, .64, .56, .12], blues: [.74, .58, .64, .58, .04], jazz: [.6, .6, .7, .7, 0] };
 function lean(p, bars) {
   const [on, e, and, a, back] = LEAN[p.style] || LEAN.hendrix;
   for (const bar of bars) {
@@ -49,20 +51,25 @@ function lean(p, bars) {
   }
 }
 const ROOTS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+/* C, Bbmaj7, Dm/C#: the note after the stroke is for the bass */
 RC.chord = function (name) {
-  const m = /^([A-G])(#|b)?(.*)$/.exec(name);
-  return { root: (ROOTS[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? 11 : 0)) % 12, q: m[3] };
+  const m = /^([A-G])(#|b)?(.*?)(?:\/([A-G])(#|b)?)?$/.exec(name), at = (l, x) => (ROOTS[l] + (x === '#' ? 1 : x === 'b' ? 11 : 0)) % 12; if (!m) throw new Error('bad chord "' + name + '"');
+  return { root: at(m[1], m[2]), q: m[3], bass: m[4] ? at(m[4], m[5]) : at(m[1], m[2]) };
 };
-/* bar('G', '...')  or  bar('Gm7 3&:C9', '...', bass)  - names are placed on their count */
-function bar(chords, text, bass) {
+RC.nice = s => s.replace(/b/g, '♭').replace(/#/g, '♯');
+/* the number of a chord in its key: capital for major, small for minor. It says what the chord does, whatever the key */
+const ROMAN = ['I', '♭II', 'II', '♭III', 'III', 'IV', '♯IV', 'V', '♭VI', 'VI', '♭VII', 'VII'];
+RC.number = (name, key) => { const c = RC.chord(name), r = ROMAN[(c.root - RC.chord(key).root + 12) % 12]; return /^(m(?!aj)|dim)/.test(c.q) ? r.toLowerCase() : r; };
+/* bar('G', '...')  or  bar('Gm7 3&:C9', '...', bass)  - names are placed on their count; Em7=ii gives a chord a number of its own */
+function bar(chords, text, bass, len) {
   return spb => {
-    const place = str => str.split(' ').map((c, i) => {
-      const k = c.indexOf(':');
-      return k < 0 ? [i ? NaN : 0, c] : [count(c.slice(0, k), spb), c.slice(k + 1)];
+    const place = str => (str || '').split(' ').filter(Boolean).map((c, i) => {
+      const k = c.indexOf(':'), [name, num] = c.slice(k + 1).split('='), q = [k < 0 ? (i ? NaN : 0) : count(c.slice(0, k), spb), name]; if (num) q.push(num); return q;
     });
-    return { len: 4 * spb, ev: events(text, spb), chords: place(chords), harm: place(bass || chords) };
+    return { len: len || 4 * spb, ev: events(text, spb), chords: place(chords), harm: place(bass || chords) };
   };
 }
+RC.bar = bar;
 const strum = (pattern, grips) => pattern.replace(/\b([PQ])\b/g, (_, k) => grips[k]);
 const later = (text, by) => text.replace(/([EADGBe])(\d+)/g, (_, s, f) => s + (+f + by));     /* the same thing, higher up the neck */
 
@@ -199,17 +206,6 @@ const RIFFS = [
     'Stop the low strings dead before the chord. The silence is half of the riff.',
     'Dig in on the first beat and relax on the rest.',
     'The rest before the chord buys you time. Let go early and be there before it is due.'] },
-{ id: 'r2', title: 'Night Bus', style: 'city', band: 'city', tone: 'city', bpm: [72, 104], hand: 16, hard: 1,
-  bars: [
-    bar('Fmaj7', strum(NIGHT, same('D10:2+G9:1+B10:3'))),
-    bar('Em7', strum(NIGHT, same('D9:3+G7:1+B8:2'))),
-    bar('Dm7', strum(NIGHT, same('D7:3+G5:1+B6:2'))),
-    bar('Cmaj7', strum(NIGHT, same('D5:2+G4:1+B5:3')))],
-  why: 'City Pop rhythm guitar: small chords, light hand, lots of air.',
-  notes: ['Three strings only. Get the strum on the first chord. The other three are the same strum, lower down.',
-    'On an X, touch the strings but don’t press. If a note rings, that is too much pressure.',
-    'Play lighter than you think. The band carries the weight and you are the sparkle.',
-    'Change chords during the two X strokes at the end of each bar.'] },
 { id: 'r3', title: 'Corner Table', style: 'jazz', band: 'jazz', tone: 'jazz', bpm: [80, 132], hand: 8, hard: 1, swing: [2, .63],
   bars: [
     bar('Dm7', '1 A5:1 2; 1& A8:4 2; 2 D7:3 2; 2& G5:1 2; 3 B6:2 2; 3& B5:1 2; 4 G7:3 2; 4& G5:1 2'),
@@ -230,17 +226,6 @@ const RIFFS = [
     'Put three fingers behind the string to bend it, and turn the wrist like a key.',
     'Three counts to every beat. Leave the gaps empty.',
     'Don’t chase speed here. Chase the wobble on the last note: slow, wide and even.'] },
-{ id: 'r5', title: 'Rooftop Pool', style: 'city', band: 'city', tone: 'city', bpm: [72, 104], hand: 16, hard: 3,
-  bars: [
-    bar('Fmaj7', strum(POOL, same('D3:1+G5:3+B5:3+e5:3'))),
-    bar('E7', strum(POOL, same('D2:1+G4:3+B3:2+e4:4'))),
-    bar('Am7', strum(POOL, same('D5:1+G5:1+B5:1+e5:1'))),
-    bar('Gm7 3&:C9', strum(POOL, { P: 'D3:1+G3:1+B3:1+e3:1', Q: 'D2:1+G3:3+B3:3+e3:3' }))],
-  why: 'The change behind a lot of City Pop: five chords, all inside four frets.',
-  notes: ['Learn the grips without strumming. Press, lift, press again, until the hand finds each one by itself.',
-    'Move only the fingers that have to move.',
-    'Let the first chord of each bar bloom, then keep everything after it short.',
-    'Gm7 to C9 comes quickly. Think of the pair as one gesture.'] },
 { id: 'r6', title: 'Velvet Thumb', style: 'jazz', band: 'jazz', tone: 'jazz', bpm: [72, 120], hand: 0, hard: 2, swing: [2, .63],
   bars: [
     bar('Dm7', '1 A5:1+G7:3 2; 1& A8:1+G10:3 2; 2& A10:1+G12:3 4; 3& A8:1+G10:3 2; 4 A5:1+G7:3 2; 4& A3:1+G5:3 2'),
@@ -262,6 +247,32 @@ const RIFFS = [
     'The first beat is home. Hit it harder than anything else in the bar.',
     'Keep the strum small, just the middle strings. Big arms are slow arms.'] }];
 RIFFS.forEach(p => p.kind = 'riff');
+
+/* ---------- Chords: short comping riffs over changes worth knowing by heart. Only the changes are borrowed, never a melody ---------- */
+const CHORDS = [
+{ id: 'r2', title: 'Night Bus', key: 'C', style: 'city', band: 'city', tone: 'city', bpm: [72, 104], hand: 16, hard: 1,
+  bars: [
+    bar('Fmaj7', strum(NIGHT, same('D10:2+G9:1+B10:3'))),
+    bar('Em7', strum(NIGHT, same('D9:3+G7:1+B8:2'))),
+    bar('Dm7', strum(NIGHT, same('D7:3+G5:1+B6:2'))),
+    bar('Cmaj7', strum(NIGHT, same('D5:2+G4:1+B5:3')))],
+  why: 'City Pop rhythm guitar: small chords, light hand, lots of air.',
+  notes: ['Three strings only. Get the strum on the first chord. The other three are the same strum, lower down.',
+    'On an X, touch the strings but don’t press. If a note rings, that is too much pressure.',
+    'Play lighter than you think. The band carries the weight and you are the sparkle.',
+    'Change chords during the two X strokes at the end of each bar.'] },
+{ id: 'r5', title: 'Rooftop Pool', key: 'C', style: 'city', band: 'city', tone: 'city', bpm: [72, 104], hand: 16, hard: 3,
+  bars: [
+    bar('Fmaj7', strum(POOL, same('D3:1+G5:3+B5:3+e5:3'))),
+    bar('E7', strum(POOL, same('D2:1+G4:3+B3:2+e4:4'))),
+    bar('Am7', strum(POOL, same('D5:1+G5:1+B5:1+e5:1'))),
+    bar('Gm7 3&:C9', strum(POOL, { P: 'D3:1+G3:1+B3:1+e3:1', Q: 'D2:1+G3:3+B3:3+e3:3' }))],
+  why: 'The change behind a lot of City Pop: five chords, all inside four frets.',
+  notes: ['Learn the grips without strumming. Press, lift, press again, until the hand finds each one by itself.',
+    'Move only the fingers that have to move.',
+    'Let the first chord of each bar bloom, then keep everything after it short.',
+    'Gm7 to C9 comes quickly. Think of the pair as one gesture.'] }];
+CHORDS.forEach(p => p.kind = 'chords');
 
 /* ---------- Warm-ups ---------- */
 const spider = (() => {
@@ -293,43 +304,65 @@ const WARM = [
   why: 'Puts a chord on any sixteenth you like.', notes: ['The right hand never stops. The left hand squeezes only when a chord is due.'] },
 { id: 'w4', title: 'Finger pairs', bpm: [50, 80], hand: 16, bars: [bar('A', trills('G')), bar('A', trills('B'))],
   why: 'Even hammer-ons and pull-offs.', notes: ['Pick once per beat. The other three notes come from the left hand alone.'] },
+{ id: 'w6', title: 'Reach the note', bpm: [50, 80], hand: 0,
+  bars: [bar('A', '1 G9:3 4; 2 G7:3b2 4; 3 G9:3 4; 4 G7:3b2 4'), bar('A', '1 B10:3 4; 2 B8:3b2 4; 3 B10:3 4; 4 B8:3b2 4')],
+  why: 'A bend is only as good as the note it lands on.', notes: ['Play the target first, then bend up to it from two frets below. The two must sound the same.'] },
 { id: 'w5', title: 'Thumb clamp', bpm: [60, 96], hand: 8, bars: [bar('G', clamp(3)), bar('A', clamp(5))],
   why: 'Gets the thumb used to the low string.', notes: ['Thumb, fingers, thumb, fingers. Shake the hand out if it burns.'] }];
 WARM.forEach(p => Object.assign(p, { kind: 'warm', band: 'beat', tone: 'edge', style: 'warm', hard: 0 }));
 
 RC.compile = function (p) {
   const spb = p.spb || 4;
-  const bars = p.bars.map(b => typeof b === 'function' ? b(spb) : Object.assign({}, b, { ev: b.ev.map(e => Object.assign({}, e)) })); lean(Object.assign({}, p, { spb }), bars);
+  const bars = p.bars.map(b => typeof b === 'function' ? b(spb) : Object.assign({}, b, { ev: b.ev.map(e => Object.assign({}, e)) })); if (p.key) for (const b of bars) for (const c of b.chords) if (c.length < 3) c.push(RC.number(c[1], p.key)); lean(Object.assign({}, p, { spb }), bars);
   const fr = bars.flatMap(b => b.ev).flatMap(e => e.notes).filter(n => !n.x).map(n => n.f);
   if (!fr.length) fr.push(0, 5);
-  return Object.assign({ swing: null, hand: 16, hard: 0, notes: [], why: '' }, p, { spb, bars, lo: Math.min(...fr), hi: Math.max(...fr) });
+  return Object.assign({ swing: null, hand: 16, hard: 0, notes: [], why: '' }, p, { spb, bars, lo: Math.min(...fr), hi: Math.max(...fr), bare: bars.some(b => b.ev.some(e => e.notes.some(n => n.f && !n.fin))) });      /* bare: a tab without fingers */
 };
 RC.pieces = {};
-[...CASTLES, ...RIFFS, ...WARM].forEach(p => { RC.pieces[p.id] = RC.compile(p); });
-RC.castles = CASTLES.map(p => p.id); RC.riffs = RIFFS.map(p => p.id); RC.warm = WARM.map(p => p.id);
-RC.styleName = { hendrix: 'Hendrix style', city: 'City Pop', jazz: 'Jazz', blues: 'Blues', funk: 'Funk', warm: 'Warm-up', own: 'Yours' };
+[...CASTLES, ...RIFFS, ...CHORDS, ...WARM].forEach(p => { RC.pieces[p.id] = RC.compile(p); });
+RC.castles = CASTLES.map(p => p.id); RC.riffs = RIFFS.map(p => p.id); RC.chords = CHORDS.map(p => p.id); RC.warm = WARM.map(p => p.id);
+/* what comes after what, when nobody chooses: the Castles steps, with a riff in between */
+RC.road = ['c1', 'c3', 'r1', 'c2', 'c8', 'r4', 'c4', 'c9', 'r7', 'c5', 'c6', 'r3', 'c10', 'c11', 'r6', 'c7', 'c12'];
+RC.styleName = { hendrix: 'Hendrix style', city: 'City Pop', jazz: 'Jazz', bossa: 'Bossa nova', blues: 'Blues', funk: 'Funk', warm: 'Warm-up', own: 'Your song' };
 
-/* ---------- What is remembered: two riffs in hand, and for each one how much is known and which days it went right ---------- */
-RC.fresh = () => ({ v: 2, bpm: {}, mins: 15, tune: 0, mine: [], now: [], log: {}, days: [], seen: false });
-RC.upgrade = d => d.v === 2 ? Object.assign(RC.fresh(), d) : Object.assign(RC.fresh(), { bpm: d.bpm || {}, tune: d.tune || 0, mine: d.mine || [], now: [null, d.main || null], mins: { 5: 5, 20: 25 }[d.mins] || 15, seen: !!d.seen, at: d.at });
+/* the chords of a riff on their own, one strum each. Every string gives the first note it plays for that chord */
+RC.grips = p => Object.assign({}, p, { moves: null, hand: 0, bars: p.bars.map((b, i) => Object.assign({}, b, { ev: b.chords.map(([t], k) => {
+  const end = k + 1 < b.chords.length ? b.chords[k + 1][0] : b.len, mine = b.ev.filter(e => !e.ghost && e.t >= t && e.t < end), on = new Map(); for (const e of mine) for (const n of e.notes) if (!n.x && !on.has(n.s) && (!n.leg || e === mine[0])) on.set(n.s, Object.assign({}, n, { leg: '', bend: 0, rel: 0, vib: false, len: end - t }));
+  return mine.length ? { t, len: end - t, key: i + '.' + mine[0].t, v: .72, notes: [...on.values()] } : null; }).filter(Boolean) })) });
+
+/* ---------- What is remembered: a song and a chord riff in hand, and for each one how much is known and which days it went right ---------- */
+RC.fresh = () => ({ v: 3, bpm: {}, mins: 15, tune: 0, mine: [], now: [null, null], log: {}, days: [], seen: false });
+RC.upgrade = d => {
+  if (d.v === 3) return Object.assign(RC.fresh(), d);
+  const st = Object.assign(RC.fresh(), d.v === 2 ? d : { bpm: d.bpm || {}, tune: d.tune || 0, mine: d.mine || [], now: [null, d.main || null], mins: { 5: 5, 20: 25 }[d.mins] || 15, seen: !!d.seen, at: d.at }, { v: 3 }), [a, b] = st.now;
+  st.now = [st.mine.some(m => m.id === b) ? b : a || null, RC.chords.includes(b) ? b : null]; return st;             /* it used to be a Castles step and a riff */
+};
 RC.log = (st, id) => st.log[id] = st.log[id] || { known: 0, run: [], spot: -1 };
 RC.after = (day, n) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 RC.workBpm = (p, st) => Math.round(st.bpm[p.id] || p.bpm[0]);
 RC.loopSeconds = (p, a, b, bpm) => p.bars.slice(a, b + 1).reduce((s, x) => s + x.len, 0) / p.spb * 60 / bpm;
 const faster = (p, bpm) => Math.min(p.bpm[1], Math.max(bpm + 2, Math.round(bpm * 1.07))), slower = (p, bpm) => Math.max(Math.round(p.bpm[0] * .7), Math.round(bpm * .94));
 
-/* one Castles step and one riff; when one is passed, the next in line takes its place */
+/* The song stays until it is yours: your own first, then the road. The chords change every few days, learned to the end or not, and come round again */
+const seen = (st, id) => st.log[id] || {}, idle = (st, ids) => [...ids].sort((a, b) => (seen(st, a).last || '') < (seen(st, b).last || '') ? -1 : (seen(st, a).last || '') > (seen(st, b).last || '') ? 1 : 0)[0];
+RC.stay = p => 2 + Math.ceil(p.bars.length / 2);
 RC.hand = st => {
-  const line = [RC.castles, RC.riffs], all = [...RC.castles, ...RC.riffs, ...st.mine.map(m => m.id)], out = [], last = id => (st.log[id] || {}).last || '';
-  line.forEach((ids, k) => { let id = st.now[k]; if (!RC.pieces[id] || RC.log(st, id).passed) id = st.now[k] = ids.find(i => !(st.log[i] || {}).passed) || null; if (id) out.push(id); });
-  while (out.length < 2) out.push(all.filter(i => !out.includes(i)).sort((a, b) => last(a) < last(b) ? -1 : last(a) > last(b) ? 1 : 0)[0]);     /* nothing new left: the one not played for longest */
-  return out;
+  const songs = [...st.mine.map(m => m.id), ...RC.road], open = ids => ids.filter(i => !seen(st, i).passed); let [s, c] = st.now;
+  if (!RC.pieces[s] || seen(st, s).passed) s = open(songs)[0] || idle(st, songs);
+  if (!RC.pieces[c] || seen(st, c).stay >= RC.stay(RC.pieces[c]) || (seen(st, c).passed && open(RC.chords).length)) { const left = open(RC.chords); if (st.log[c]) st.log[c].stay = 0; c = left.find(i => !seen(st, i).last) || idle(st, left.length ? left : RC.chords); }
+  return st.now = [s, c];
 };
-RC.choose = (st, id) => { const L = RC.log(st, id); if (L.passed) { delete L.passed; delete L.due; L.run = []; } st.now[RC.castles.includes(id) ? 0 : 1] = id; };
+/* the one after the song in hand; when all of them are learned, the one that has rested longest */
+RC.next = (st, not) => { const left = RC.road.filter(i => !not.includes(i)); return left.find(i => !seen(st, i).passed) || idle(st, left); };
+RC.choose = (st, id) => { const L = RC.log(st, id); L.stay = 0; if (L.passed) { delete L.passed; delete L.due; L.run = []; } st.now[RC.chords.includes(id) ? 1 : 0] = id; };
 RC.set = st => Object.keys(st.log).filter(id => RC.pieces[id] && st.log[id].passed).sort((a, b) => st.log[a].passed < st.log[b].passed ? -1 : 1);
 RC.due = (st, day) => RC.set(st).filter(id => st.log[id].due <= day);
-/* the bars to ask for: the whole of a short riff; of a long one the last four learned, and once it is all learned, a different eight each day */
-RC.part = (st, p) => { const n = p.bars.length, k = Math.min(RC.log(st, p.id).known, n); if (k < n) return [Math.max(0, k - 4), Math.max(0, k - 1)]; const i = 8 * (st.days.length % Math.ceil(n / 8)); return [i, Math.min(n, i + 8) - 1]; };
+/* the bars to ask for: everything learned so far if that fits into so many seconds, or else a stretch of it: another one each day, and while there is more to learn, the newest every second day */
+RC.part = (st, p, secs) => {
+  const n = p.bars.length, k = Math.min(RC.log(st, p.id).known, n) || n, bpm = RC.workBpm(p, st), cut = []; let b = k - 1;
+  while (b >= 0) { let a = b; while (a > 0 && RC.loopSeconds(p, a - 1, b, bpm) <= (secs || 50)) a--; cut.push([a, b]); b = a - 1; }
+  const d = st.days.length; return cut[k < n && d % 2 ? 0 : (k < n ? d >> 1 : d) % cut.length];
+};
 
 /* What a first try from memory means. Clean: the next bars, more speed, or one of the three days. Broken: that bar is today's work.
    Three practice days running, clean first time at full speed, and it is yours; it comes back after 3 days, a week and three weeks */
@@ -350,11 +383,11 @@ RC.result = function (st, id, broke, bpm, day) {
 };
 
 /* ---------- Notes to play with: solid ones fit the chord, hollow ones lead from one to the next ---------- */
-const FITS = [[/^m/, [0, 3, 7], [5, 10]], [/^7#9$/, [0, 3, 7, 10], [5]], [/^(7|9|13)$/, [0, 4, 7, 10], [2, 9]], [/^sus2$/, [0, 2, 7], [4, 9]], [/^/, [0, 4, 7], [2, 9]]];
+const FITS = [[/^m7b5$/, [0, 3, 6, 10], [5, 8]], [/^m6$/, [0, 3, 7, 9], [2, 5]], [/^(m7|m9)$/, [0, 3, 7, 10], [2, 5]], [/^m(?!aj)/, [0, 3, 7], [5, 10]], [/^(maj7|maj9)$/, [0, 4, 7, 11], [2, 9]], [/^(6|6\/9)$/, [0, 4, 7, 9], [2]], [/^7#9$/, [0, 3, 7, 10], [5]], [/^(7b5|7#11)$/, [0, 4, 6, 10], [2, 9]], [/^7b9$/, [0, 4, 7, 10], [1, 5]], [/^(7sus4|9sus4|11)$/, [0, 5, 7, 10], [2, 9]], [/^(7|9|13)$/, [0, 4, 7, 10], [2, 9]], [/^sus2$/, [0, 2, 7], [4, 9]], [/^/, [0, 4, 7], [2, 9]]];
 const played = bars => { const seen = new Set(); return bars.flatMap(b => b.ev).flatMap(e => e.notes).filter(n => !n.x && !seen.has(n.s + '.' + n.f) && seen.add(n.s + '.' + n.f)).map(n => ({ s: n.s, f: n.f, fin: n.fin, home: true })); };
 RC.fit = function (p, name) {
   if (!name) return played(p.bars);                            /* no chords written down: the song's own notes */
-  const c = RC.chord(name), [home, pass] = p.style === 'blues' ? [[0, 4, 7, 10], [3, 5]] : c.q === 'maj7' ? [[0, 4, 7, 11], [2, 9]] : FITS.find(f => f[0].test(c.q)).slice(1);
+  const c = RC.chord(name), [home, pass] = p.style === 'blues' ? [[0, 4, 7, 10], [3, 5]] : FITS.find(f => f[0].test(c.q)).slice(1);
   const fr = p.bars.flatMap(b => b.ev).flatMap(e => e.notes).filter(n => !n.x && n.f && n.fin !== 'T').map(n => n.f).sort((a, b) => a - b), lo = Math.max(1, (fr[fr.length >> 1] || 5) - 2), out = [];
   for (let s = 1; s < 6; s++) for (let f = lo <= 2 ? 0 : lo; f <= lo + 3; f++) { const d = (RC.OPEN[s] + f - c.root + 120) % 12; if (home.includes(d)) out.push({ s, f, home: true }); else if (pass.includes(d)) out.push({ s, f, home: false }); }
   return out;
@@ -377,6 +410,7 @@ const YOURS = {
   ending: { title: 'Same start, new ending', note: 'Start with me, then finish it your own way. Solid dots always fit, hollow ones lead between them.', open: (i, t, len, last) => i === last && (last > 1 || t >= len / 2) },
   fill: { title: 'Chord, then your fill', note: 'I play the chord, you answer it, new every time. Solid dots always fit, hollow ones lead between them.', open: (i, t, len) => t >= len / 2 },
   answer: { title: 'I play a bar, you answer', note: 'Hum the answer before you play it. Copying half of mine is allowed.', open: i => i % 2 === 1 },
+  solo: { title: 'Your line over the chords', note: 'The band plays, you sing with the guitar. When the chord changes, land on a solid dot.', open: () => true },
   three: { title: 'Three notes are enough', note: 'Only these three. Change when you play them, not which ones.', open: () => true },
   hum: { title: 'Hum it, then find it', note: 'Once round you hum a line. Once round you play what you hummed.', open: () => true, turns: ['Hum a line', 'Now play it'] }
 };
@@ -388,110 +422,165 @@ RC.palette = function (S, bar, t) {
   let c = ''; for (const [at, name] of x.harm) if (at <= t || !c) c = name; return keep[c] = keep[c] || RC.fit(p, c);
 };
 
-/* ---------- Fifteen minutes: from memory, the hard spot, swap, make it yours, one take ---------- */
-const TIME = { 5: [60, 180, 0, 0, 60], 15: [120, 300, 180, 240, 60], 25: [120, 540, 240, 360, 120] }, WARM_UP = 120;
-const LIMBER = { c1: 'w2', c3: 'w5', c8: 'w2', c4: 'w3', c9: 'w4', c6: 'w4', c11: 'w4', c7: 'w3', c12: 'w5', r2: 'w3', r5: 'w3', r7: 'w3', r4: 'w4' };
-const names = (a, b) => a === b ? `Bar ${a + 1}` : `Bars ${a + 1} ${b === a + 1 ? 'and' : 'to'} ${b + 1}`;
+/* ---------- A day in six steps: warm up, remember, mend, chords, play with it, one take ---------- */
+const TIME = { 5: [0, 60, 150, 90, 0, 0], 15: [120, 120, 240, 180, 180, 60], 25: [180, 120, 420, 300, 360, 120] }, AGAIN = { 5: 1, 15: 2, 25: 3 }, TUNING = 35;
+/* the exercise that gets the hand ready for a kind of move. With a song of your own in hand, the Castles steps do that job too */
+const PREP = { bend: ['w6'], slide: ['c10', 'c5', 'c2'], hammer: ['w4', 'c11', 'c1'], pull: ['w4', 'c6'], pair: ['w2', 'c1', 'c8'], thumb: ['w5', 'c3'], chord: ['w3', 'c4'], change: ['w3', 'w5'], jump: ['c5', 'w1'], single: ['w1', 'w4'] }, HARD = { bend: 4, slide: 2, hammer: 2, pull: 2, pair: 2, thumb: 2, chord: 1.5, change: 1.5, jump: 1, single: .4 };
+const LIMBER = { c1: 'w2', c3: 'w5', c8: 'w2', c4: 'w3', c9: 'w4', c6: 'w4', c11: 'w4', c7: 'w3', c12: 'w5', r7: 'w3', r4: 'w6' };
+RC.warmFor = function (st) {
+  const id = RC.hand(st)[0], p = RC.pieces[id], d = st.days.length, weak = RC.weakest && RC.weakest(st), j = RC.job(st, id), n = {};
+  if (p.kind !== 'own' && !(weak && d % 2)) return LIMBER[id] || RC.warm[d % 2 ? 0 : 3];
+  if (RC.moves) RC.moves(p).forEach(m => { if (m.bar >= j.a && m.bar <= j.b) n[m.kind] = (n[m.kind] || 0) + HARD[m.kind]; }); const top = Object.keys(n).sort((a, b) => n[b] - n[a]).slice(0, 3), kind = weak && d % 2 ? weak : top[d % (top.length || 1)] || 'single';
+  const all = PREP[kind].filter(w => w !== id && (p.kind === 'own' || RC.warm.includes(w))); return (all.length ? all : ['w1'])[(d >> 1) % (all.length || 1)];
+};
+const names = (a, b) => a === b ? `Bar ${a + 1}` : `Bars ${a + 1} ${b === a + 1 ? 'and' : 'to'} ${b + 1}`, small = s => s[0].toLowerCase() + s.slice(1);
 /* what a riff needs today: new bars, one bar mended, more speed, or nothing much */
 RC.job = function (st, id, broke) {
-  const L = RC.log(st, id), p = RC.pieces[id], n = p.bars.length, k = Math.min(L.known, n), [a, b] = RC.part(st, p), at = broke === undefined ? L.spot : broke;
-  if (!k || (k < n && at < 0)) return { id, kind: 'new', a: k, b: Math.min(n - 1, k + 1), w: 3 };
-  if (at >= 0) return { id, kind: 'fix', a: Math.min(at, k - 1), b: Math.min(at, k - 1), w: 3 };
-  return RC.workBpm(p, st) < p.bpm[1] ? { id, kind: 'push', a, b, w: 2 } : { id, kind: 'over', a, b, w: 1 };
+  const L = RC.log(st, id), p = RC.pieces[id], n = p.bars.length, k = Math.min(L.known, n), at = broke === undefined ? L.spot : broke;
+  if (!k || (k < n && at < 0)) return { id, kind: 'new', a: k, b: Math.min(n - 1, k + 1) };
+  if (at >= 0) return { id, kind: 'fix', a: Math.min(at, k - 1), b: Math.min(at, k - 1) };
+  const [a, b] = RC.part(st, p, 24); return { id, kind: RC.workBpm(p, st) < p.bpm[1] ? 'push' : 'over', a, b };
 };
-RC.headline = st => { const k = RC.hand(st).map(id => RC.job(st, id).kind); return k.includes('new') ? 'Learn it' : k.includes('fix') ? 'Clean it up' : k.includes('push') ? 'Push it' : 'Own it'; };
-/* the two take turns: one is made new, the other is recorded, and tomorrow the other way round */
-const turn = (st, k) => { const h = RC.hand(st), known = h.filter(id => RC.log(st, id).known), of = known.length ? known : h; return of[(st.days.length + k) % of.length]; };
-const warmFor = st => LIMBER[RC.hand(st)[st.days.length % 2]] || 'w1';
+RC.headline = st => ({ new: 'Learn it', fix: 'Clean it up', push: 'Push it', over: 'Own it' })[RC.job(st, RC.hand(st)[0]).kind];
+/* moves that kept going wrong and are due again */
+const again = (st, day) => RC.back ? RC.back(st, day).slice(0, AGAIN[st.mins]) : [];
+/* what there is to play with today: the chords one day, the song the next */
+const toy = (st, hand) => { const [s, c] = hand; return !RC.log(st, s).known || (st.days.length % 2 === 0 && RC.log(st, c).known) ? c : s; };
+const chordList = (p, a, b) => { const all = p.bars.slice(a, b + 1).flatMap(x => x.chords.map(c => c[1])); return all.filter((c, i) => c !== all[i - 1]); };
 RC.outline = function (st, day) {
-  const T = TIME[st.mins], hand = RC.hand(st), name = id => RC.pieces[id].title, jobs = hand.map(id => RC.job(st, id)), know = hand.some(id => RC.log(st, id).known), old = RC.due(st, day).filter(id => !hand.includes(id))[0];
-  const need = [...jobs].sort((x, y) => y.w - x.w), one = need[0].w > need[1].w ? need[0] : jobs[st.days.length % 2], work = (st.mins === 5 ? [one] : jobs).map(j => `${name(j.id)}: ${j.kind === 'push' ? 'a little faster' : j.kind === 'over' ? 'too fast, on purpose' : names(j.a, j.b).toLowerCase()}`);
+  const T = TIME[st.mins], hand = RC.hand(st), [s, c] = hand.map(id => RC.pieces[id]), know = RC.log(st, s.id).known, j = RC.job(st, s.id), old = RC.due(st, day).filter(id => !hand.includes(id))[0], more = again(st, day).map(m => `${m.name}, from ${RC.pieces[m.id].title}`), y = RC.pieces[toy(st, hand)];
   return [
-    { i: -1, name: 'Warm-up', line: [name(warmFor(st))], secs: st.mins === 25 ? WARM_UP : 0 },
-    know ? { name: 'From memory', line: ['Both, no tab', old && st.mins > 5 && `Still there? ${name(old)}`] } : { name: 'Listen', line: ['Hear both, hands still'] },
-    { name: jobs.every(j => j.kind === 'new') ? 'Learn it' : 'The hard spot', line: work },
-    { name: 'Swap', line: ['Back and forth, with the band'] },
-    { name: 'Make it yours', line: [`New versions of ${name(turn(st, 0))}`] },
-    { name: 'One take', line: [st.mins === 25 ? 'One of each, no stopping' : `${name(turn(st, 1))}, no stopping`] }
-  ].map((r, k) => Object.assign({ i: k - 1, secs: T[k - 1] }, r, { line: r.line.filter(Boolean) })).filter(r => r.secs);
+    { name: 'Warm-up', line: ['Tune the guitar', ...warms(st).map(id => RC.pieces[id].title)] },
+    know ? { name: 'From memory', line: [`${s.title}, no tab`, old && st.mins > 5 && `Still there? ${RC.pieces[old].title}`] } : { name: 'Listen', line: [`${s.title}, hands still`] },
+    { name: j.kind === 'new' && !more.length ? 'New bars' : 'The hard spot', line: [...more, j.kind === 'push' ? 'All of it, a little faster' : j.kind === 'over' ? 'Too fast, on purpose' : names(j.a, j.b)] },
+    { name: 'Chords', line: [c.title, chordList(c, 0, 99).slice(0, 8).map(RC.nice).join('\u2002')] },
+    { name: 'Make it yours', line: [y === c ? `Your own line over ${c.title}` : `New versions of ${s.title}`] },
+    { name: 'One take', line: ['From the top, no stopping'] }
+  ].map((r, k) => Object.assign({ k, secs: T[k] }, r, { line: r.line.filter(Boolean) })).filter(r => r.secs);
 };
-/* The day, one set at a time. Each yield is something to play, and what comes back is the player's answer.
-   A set: {round, id, piece, a, b, bpm, loops, guide, band, cover, title, note, ask, secs} */
-RC.day = function* (st, day) {
-  const T = TIME[st.mins], start = RC.hand(st), today = {}, fresh = new Set(), speed = (id, k) => Math.max(30, Math.round(RC.workBpm(RC.pieces[id], st) * (k || 1)));
-  const make = o => {
-    const p = o.piece = o.piece || RC.pieces[o.id], bpm = o.bpm = o.bpm || speed(o.id, o.k), lead = 240 / bpm + 1, loop = RC.loopSeconds(p, o.a, o.b, bpm);
-    o.loops = o.loops || Math.max(1, Math.round((o.want - lead) / loop)); if (o.turns) o.loops = 2 * Math.max(1, Math.round(o.loops / 2)); o.secs = o.loops * loop + lead + (o.take ? 22 : o.ask ? 7 : 4); return o;
-  };
-  const listen = (id, round) => { const p = RC.pieces[id]; return make({ round, id, a: 0, b: Math.min(3, p.bars.length - 1), bpm: p.bpm[1], want: 18, guide: 1, band: 1, hear: true, title: p.title, note: p.why }); };
 
-  if (st.mins === 25) { const id = warmFor(st), p = RC.pieces[id]; yield make({ round: -1, id, a: 0, b: p.bars.length - 1, want: WARM_UP - 14, guide: 1, title: p.title, note: p.notes[0] }); st.bpm[id] = Math.min(p.bpm[1], speed(id) + 2); }
+/* Each step hands over one set at a time, and what comes back is how it went.
+   A set: {step, id, piece, a, b, bpm, loops, guide, band, cover, title, note, ask, secs}. It goes round and round until the player moves on; loops is how often it is meant.
+   Back come: true or false (undefined: skipped), and for ask 'broke' and 'spot' a bar, or -1 for none. took: how long it really was */
+const speed = (st, id, k) => Math.max(30, Math.round(RC.workBpm(RC.pieces[id], st) * (k || 1)));
+function make(C, step, o) {
+  const p = o.piece = o.piece || RC.pieces[o.id], bpm = o.bpm = o.bpm || speed(C.st, o.id, o.k), lead = 240 / bpm + 6, loop = RC.loopSeconds(p, o.a, o.b, bpm);
+  o.step = step; o.loops = o.loops || Math.max(1, Math.round((o.want - lead) / loop)); if (o.turns) o.loops = 2 * Math.max(1, Math.round(o.loops / 2)); if (o.ask === 'broke') o.loops = Math.min(4, o.loops); o.secs = o.loops * loop + lead + (o.take ? 16 : 0); return o;
+}
+/* a step with a purse of seconds: go() plays a set and pays for it */
+const purse = (C, step, id, secs) => { const q = { left: secs, go: function* (o) { const s = make(C, step, Object.assign({ id }, o)), v = yield s; q.left -= s.took || s.secs; return v; } }; return q; };
+/* one try with the tab covered; the first one of the day is the one that counts */
+const fromMemory = function* (C, q, id, o) { const p = RC.pieces[id], [a, b] = RC.part(C.st, p, o.fit), s = Object.assign({ id, a, b, band: 1, cover: true, ask: 'broke' }, o), at = yield* q.go(s); if (at !== undefined) { C.today[id] = at; C.told = RC.result(C.st, id, at, speed(C.st, id), C.day); } return at; };
+const hear = (p, secs) => { let b = 0; while (b < p.bars.length - 1 && RC.loopSeconds(p, 0, b + 1, p.bpm[1]) <= secs) b++; return { id: p.id, a: 0, b, bpm: p.bpm[1], want: 18, guide: 1, band: 1, hear: true, title: p.title, note: p.why || 'Hands still. Hear how it goes.' }; };
 
-  /* 1. no tab; on the very first day there is nothing to remember yet, so listen */
-  const known = start.filter(id => RC.log(st, id).known), old = st.mins > 5 ? RC.due(st, day).filter(id => !start.includes(id)).slice(0, st.mins > 15 ? 2 : 1) : [], ask = [...known, ...old]; let pot = T[0] + T[1];
-  for (const id of start) if (!RC.log(st, id).known) { const s = listen(id, 0); pot -= s.secs; yield s; }
-  for (const id of ask) {
-    const p = RC.pieces[id], [a, b] = RC.part(st, p), s = make({ round: 0, id, a, b, want: Math.min(38, T[0] / ask.length - 9), band: 1, cover: true, title: p.title, note: old.includes(id) ? 'You passed this one a while ago. Is it still there?' : 'No tab. If you get stuck, tap that bar, look, and carry on.', ask: 'broke' });
-    pot -= s.secs; const at = yield s; if (at === null) today[id] = Math.min(Math.max(p.hard, a), b); else { today[id] = at; s.said = RC.result(st, id, at, s.bpm, day); }     /* nobody answered: work on the hard bar, judge nothing */
+const warms = st => { const first = RC.warmFor(st), rest = RC.warm.filter(w => w !== first); return st.mins > 15 ? [first, rest[st.days.length % rest.length]] : [first]; };
+function* warmUp(C) {
+  const { st } = C, ids = warms(st);
+  for (const id of ids) { const p = RC.pieces[id]; if (yield make(C, 0, { id, a: 0, b: p.bars.length - 1, want: (C.T[0] - TUNING) / ids.length, guide: 1, band: 1, title: p.title, note: p.kind === 'warm' ? p.notes[0] : p.why })) st.bpm[id] = Math.min(p.bpm[1], speed(st, id) + 2); }
+}
+function* recall(C) {
+  const { st, day, hand } = C, id = hand[0], p = RC.pieces[id], q = purse(C, 1, id, C.T[1]);
+  let at; if (!RC.log(st, id).known) { yield* q.go(hear(p, 60)); C.heard = id; yield* q.go(Object.assign(hear(p, 24), { want: 32, title: 'Hum it', note: 'Hands still, sing along, as badly as you like. Your fingers need something to follow.' })); } else {
+    at = yield* fromMemory(C, q, id, { fit: st.mins === 5 ? 40 : 50, want: 44, title: p.title, note: 'No tab. If you get stuck, tap that bar, look, and carry on.' });
+    if (at >= 0 && q.left > 45) { const a = Math.max(0, at - 1), known = RC.log(st, id).known; yield* q.go({ a, b: at, k: .85, want: 22, guide: 1, title: 'Look it up', note: 'With the tab this time. Watch what comes before it.' }); if (q.left > 25) yield* q.go({ a: Math.max(0, at - 2), b: Math.min(known - 1, at + 1), want: 30, band: 1, cover: true, title: 'And again, no tab', note: 'Finding it a second time is what makes it stay.' }); }
   }
-
-  /* 2. only what broke, slow enough for five clean ones, then a little faster */
-  const hand = RC.hand(st), odd = st.days.length % 2, jobs = (odd ? [hand[1], hand[0]] : hand).map(id => RC.job(st, id, today[id])).sort((x, y) => y.w - x.w);
-  for (const [i, j] of jobs.entries()) {
-    if (st.mins === 5 && i && pot < 60) break;                 /* five minutes are enough for one of them */
-    const id = j.id, p = RC.pieces[id], L = RC.log(st, id); let left = st.mins === 5 ? pot : pot * j.w / jobs.slice(i).reduce((s, x) => s + x.w, 0), miss = 0, ok; const spend = o => { const s = make(Object.assign({ round: 1, id }, o)); left -= s.secs; pot -= s.secs; return s; };
-    if (!start.includes(id) && !L.known) yield spend(listen(id, 1));
-    if (j.kind !== 'fix' && L.spot >= 0 && L.spot < L.known) { const at = L.spot; ok = yield spend({ a: at, b: at, loops: 5, title: `${names(at, at)}, as promised`, note: 'You picked this one last time. Five clean in a row.', ask: 'five' }); if (ok) L.spot = -1; }
-    if (j.kind === 'new') {
-      let k = .7; fresh.add(id);
-      for (let bar = j.a; bar <= j.b; bar++) {
-        ok = yield spend({ a: bar, b: bar, k, loops: 5, guide: 1, title: names(bar, bar), note: bar === j.a && p.notes[0] || 'Listen once, then join in.', ask: 'five' });
-        if (!ok && left > 60 + (j.b - bar) * 45) yield spend({ a: bar, b: bar, k: k * .88, loops: 5, guide: 1, title: names(bar, bar), note: 'Slower. Five clean ones beat fifty rough ones.', ask: 'five' });
-      }
-      for (let pass = 0; !pass || left > 34; pass++, k = Math.min(1, k + .08)) { yield spend({ a: j.a, b: j.b, k: k + .08, want: 30, guide: pass ? 0 : 1, band: pass ? 1 : 0, title: j.a === j.b ? 'Again, on your own' : `${names(j.a, j.b)} together`, note: pass ? 'Without me now.' : 'Think about the join, not the notes.' }); L.known = Math.max(L.known, j.b + 1); L.last = day; }
-    } else if (j.kind === 'fix') {
-      const [lo, hi] = RC.part(st, p); let k = .7;
-      for (let go = 0; !go || left > 60; go++) {
-        ok = yield spend({ a: j.a, b: j.b, k, loops: 5, guide: go ? 0 : 1, title: names(j.a, j.b), note: go ? (miss ? 'The same speed again. Take your time.' : 'A little faster.') : p.notes[1] || 'Slow enough that you cannot miss.', ask: 'five' });
-        if (ok) { if (k >= .99) L.spot = -1; miss = 0; k = Math.min(1.1, k * 1.1); } else if (++miss > 1) { miss = 0; k *= .9; }
-      }
-      if (hi > lo) yield spend({ a: Math.max(lo, j.a - 1), b: Math.min(hi, j.b + 1), k: .92, want: 24, band: 1, title: 'Back into the riff', note: 'Play into it and out of it. That is where it breaks next.' });
-    } else if (j.kind === 'push') {
-      do {
-        const was = speed(id); ok = yield spend({ a: j.a, b: j.b, want: 28, band: 1, title: 'A little faster', note: miss ? 'The same speed again.' : p.notes[3] || '', ask: 'clean' }); if (ok && was >= p.bpm[1]) break;
-        if (ok) { miss = 0; st.bpm[id] = faster(p, speed(id)); } else if (++miss > 1) { miss = 0; st.bpm[id] = slower(p, speed(id)); }
-      } while (left > 34);
-    } else yield spend({ a: j.a, b: j.b, bpm: Math.round(p.bpm[1] * 1.1), want: Math.min(34, left), guide: 1, band: 1, title: 'Too fast, on purpose', note: 'Hang on. After this, the real speed feels slow.' });
-  }
-
-  /* 3. two riffs, again and again: finding it afresh each time is the exercise */
-  if (T[2]) for (let k = 0; k < 4; k++) { const id = hand[k % 2], p = RC.pieces[id], [a, b] = RC.part(st, p); yield make({ round: 2, id, a, b, want: T[2] / 4 - 4, guide: fresh.has(id) && k < 2 ? 1 : 0, band: 1, cover: today[id] === -1 && !fresh.has(id), title: p.title, note: k < 2 && p.notes[2] || 'You have to find it again. That is the exercise.' }); }
-
-  /* 4. the same riff, never the same twice; time left over from the hard spot goes here */
-  if (T[3] || pot > 50) {
-    const first = turn(st, 0), secs = T[3] + Math.max(0, pot), sets = [];
-    for (const id of [first, hand.find(x => x !== first)]) {
-      const p = RC.pieces[id], [a, b] = RC.part(st, p), way = (st.days.length >> 1) % 2, chords = p.kind === 'castles' || p.style === 'city';
-      const menu = chords ? (way ? ['ending', 'three', 'fill', 'hum'] : ['rhythm', 'fill', 'answer', 'hum']) : way ? ['ending', 'three', 'answer', 'hum'] : ['rhythm', 'three', 'answer', 'hum'];
-      for (const m of [...menu, ...Object.keys(YOURS).filter(m => !menu.includes(m))]) if ((m !== 'answer' || b > a) && RC.log(st, id).known) sets.push({ m, id, a, b });
+  if (st.mins > 5) for (const o of RC.due(st, day).filter(i => !hand.includes(i)).slice(0, st.mins > 15 ? 2 : 1)) if (q.left > 20) yield* fromMemory(C, q, o, { fit: 30, want: 30, title: RC.pieces[o].title, note: 'You passed this one a while ago. Is it still there?' });
+  if (at === -1 && q.left > 40) { const [a, b] = RC.part(st, p, 40), m = b > a ? a + 1 + st.days.length % (b - a) : a; if (m > a) yield* q.go({ a: m, b, want: Math.min(34, q.left - 10), band: 1, cover: true, title: `Start at bar ${m + 1}`, note: 'Anybody can start at the top. This is how you get back in when something goes wrong.' }); }
+  C.more = Math.max(0, q.left);                                /* nothing old to look at: more time for the hard spot */
+}
+function* hard(C) {
+  const { st, hand } = C; if (seen(st, hand[0]).passed === C.day) hand[0] = RC.hand(st)[0];                        /* passed a minute ago: on to the next one */
+  const own = RC.pieces[hand[0]].kind === 'own', q = purse(C, 2, hand[0], C.T[2] + (C.more || 0)); C.more = 0; const kind = yield* work(C, q, hand[0], true), done = kind === 'push' || kind === 'over';
+  /* time to spare: play it through, or when it needs no more than that, give the next one a head start */
+  if ((own || !done) && q.left > 45 && RC.log(st, hand[0]).known) { const [a, b] = RC.part(st, RC.pieces[hand[0]], 70); yield* q.go({ a, b, k: .9, want: Math.min(70, q.left - 10), band: 1, title: 'Play it through', note: 'No stopping. A wrong note is gone the moment you play the next one.' }); }
+  if (!own && (done || C.T[2] > 300)) for (const seen = [...hand]; q.left > 95; ) { const next = RC.next(st, seen); if (!next) break; seen.push(next); yield* work(C, q, next); }
+  C.more = Math.max(0, q.left);
+}
+function* work(C, q, id, main) {
+  const { st, day } = C, p = RC.pieces[id], n = p.bars.length, L = RC.log(st, id), done = new Set(), j = RC.job(st, id, C.today[id]);
+  const one = (m, o) => Object.assign({ id: m.id, piece: RC.drill(RC.pieces[m.id], m.key), a: 0, b: 0, loops: 5, title: m.name, ask: 'five', drill: m.key }, o);
+  /* a move at a time first: the ones the microphone caught going wrong, coming back before they are forgotten */
+  if (main) for (const m of again(st, day)) { const late = m.spot.gap > 0, ok = yield* q.go(one(m, { k: late ? 1 : .85, note: `${RC.pieces[m.id].title}, bar ${m.bar + 1}. ${late ? 'It went well last time. Is it still there?' : 'This move goes wrong most often.'}` })); done.add(m.id + m.key); if (ok !== undefined) RC.met(st, m.spot, ok, day); }
+  if (!L.known && C.heard !== id) yield* q.go(Object.assign(hear(p, 40), main ? {} : { note: 'Time to spare, so here is what comes next. Hands still.' }));
+  if (j.kind !== 'fix' && L.spot >= 0 && L.spot < L.known) { const at = L.spot; if (yield* q.go({ id, a: at, b: at, loops: 5, title: `${names(at, at)}, as promised`, note: 'You picked this one last time. Five clean in a row.', ask: 'five' })) L.spot = -1; }
+  /* one bar, slow enough for five clean ones, then a little faster, then back into the riff */
+  if (j.kind === 'fix') {
+    const bar = j.a, stop = L.known < n ? q.left / 2 : 45, m = RC.weak && RC.weak(st, id, bar, .8)[0]; let k = .7, miss = 0;
+    if (m && !done.has(id + m.key)) yield* q.go(one(m, { k, note: `This is where bar ${m.bar + 1} breaks. Only these two beats.` }));
+    for (let i = 0; !i || (q.left > stop && k < 1.12 && i < 6); i++) {
+      const ok = yield* q.go({ id, a: bar, b: bar, k, loops: 5, guide: i ? 0 : 1, title: names(bar, bar), note: i ? (miss ? 'Slower. Five clean ones beat fifty rough ones.' : 'A little faster.') : p.bars[bar].tip || p.notes[1] || 'Slow enough that you cannot miss.', ask: 'five' });
+      if (ok === undefined) break; if (ok) { if (k >= .99) L.spot = -1; if (miss) break; k *= 1.1; } else { if (miss++) break; k *= .88; }      /* twice not clean: enough for today, it comes back tomorrow */
     }
-    const n = Math.min(sets.length, Math.max(T[3] ? 4 : 1, Math.round(secs / 75)));       /* a longer round means more versions, not longer ones */
-    for (const { m, id, a, b } of sets.slice(0, n)) { const Y = YOURS[m]; yield make({ round: 3, id, piece: RC.holes(RC.pieces[id], a, b, Y.open), a, b, k: .9, want: secs / n - 5, guide: m === 'rhythm' ? 0 : 1, band: 1, yours: m, turns: Y.turns, title: Y.title, note: Y.note }); }
+    if (L.known > 1) yield* q.go({ id, a: Math.max(0, bar - 1), b: Math.min(L.known - 1, bar + 1), k: .92, want: 26, band: 1, title: 'Back into it', note: 'Play into it and out of it. That is where it breaks next.' });
   }
-
-  /* 5. one take, then listen to it */
-  for (const id of new Set(st.mins === 25 ? [turn(st, 1), turn(st, 0)] : [turn(st, 1)])) {
-    const p = RC.pieces[id], [a, b] = RC.part(st, p), spot = yield make({ round: 4, id, a, b, want: 34, band: 1, cover: today[id] === -1 && !fresh.has(id), take: true, title: p.title, note: 'Once, all the way. Whatever happens, don’t stop.', ask: 'spot' });
+  if (L.known < n && (j.kind === 'new' || q.left > 60)) {
+    const a = L.known; let b = a, k = .7; C.fresh = true;
+    for (let bar = a; bar < Math.min(n, a + 4); bar++) {
+      if (bar > a && q.left < (bar - a < 2 ? 75 : 170)) break; b = bar; const ok = yield* q.go({ id, a: bar, b: bar, k, loops: 5, guide: 1, title: names(bar, bar), note: p.bars[bar].tip || (bar === a && p.notes[0]) || 'Listen once, then join in.', ask: 'five' });
+      if (ok === false && q.left > 130) yield* q.go({ id, a: bar, b: bar, k: k * .88, loops: 5, guide: 1, title: names(bar, bar), note: 'Slower. Five clean ones beat fifty rough ones.', ask: 'five' });
+    }
+    if (yield* q.go({ id, a, b, k: .78, want: 28, guide: 1, title: a === b ? 'Again, a little faster' : `${names(a, b)} together`, note: 'Think about the join, not the notes.' })) { L.known = b + 1; L.last = day; }
+    if (a) yield* q.go({ id, a: Math.max(0, a - 2), b, k: .82, want: 28, band: 1, title: `Into ${small(names(a, b))}`, note: 'Start two bars earlier and play on into the new part.' });
+    if (q.left > 35) yield* q.go({ id, a, b, k: .9, want: 28, band: 1, title: 'On your own', note: 'Without me now.' });
+  } else if (j.kind === 'push') {
+    for (let i = 0, miss = 0; !i || (q.left > 38 && i < 8); i++) {
+      const was = speed(st, id), ok = yield* q.go({ id, a: j.a, b: j.b, want: 34, band: 1, title: miss ? 'A little slower' : 'A little faster', note: miss ? 'Get it clean here first.' : i ? 'Still clean? Once more.' : p.notes[3] || '', ask: 'clean' }); if (ok === undefined || (ok && (miss || was >= p.bpm[1]))) break;
+      if (ok) st.bpm[id] = faster(p, speed(st, id)); else { if (miss++) break; st.bpm[id] = slower(p, speed(st, id)); }
+    }
+  } else if (j.kind === 'over') yield* q.go({ id, a: j.a, b: j.b, bpm: Math.round(p.bpm[1] * 1.1), want: 40, guide: 1, band: 1, easy: true, title: 'Too fast, on purpose', note: 'Hang on. After this, the real speed feels slow.' });
+  return j.kind;
+}
+/* The shapes first, then the rhythm, then with nothing but the names of the chords */
+function* changes(C) {
+  const { st, day, hand } = C, id = hand[1], p = RC.pieces[id], n = p.bars.length, L = RC.log(st, id), q = purse(C, 3, id, C.T[3] + (st.mins === 5 && C.more || 0)); if (L.day !== day) { L.day = day; L.stay = (L.stay || 0) + 1; }
+  const name = b => RC.nice(chordList(p, b, b)[0] || ''); let at;
+  if (!L.known) yield* q.go(hear(p, 30));
+  else {
+    at = yield* fromMemory(C, q, id, { fit: 32, want: 30, title: 'Only the names', note: 'Read the chord, grab the shape. Stuck? Tap the bar.' });
+    if (at >= 0) {
+      const a = at ? at - 1 : 0, b = at || Math.min(1, L.known - 1); if (b > a) yield* q.go({ piece: RC.grips(p), a, b, loops: 5, guide: 1, title: `${name(a)} to ${name(b)}`, note: 'Only the change, one strum each. Move the fingers together.', ask: 'five' });
+      yield* q.go({ a: at, b: at, k: .85, loops: 5, guide: 1, title: names(at, at), note: p.notes[1] || 'Slow enough that you cannot miss.', ask: 'five' });
+    }
+  }
+  if (L.known < n && (!L.known || q.left > 75)) {
+    const a = L.known, b = Math.min(n - 1, a + 1); yield* q.go({ piece: RC.grips(p), a, b, k: .9, want: 26, guide: 1, title: 'Just the shapes', note: p.notes[0] });
+    yield* q.go({ a, b, k: .75, loops: 5, guide: 1, title: names(a, b), note: p.notes[1] || 'Now the rhythm. Listen once, then join in.', ask: 'five' });
+    if (yield* q.go({ a, b, k: .88, want: 26, band: 1, title: 'With the band', note: p.notes[2] || 'Without me now.' })) { L.known = b + 1; L.last = day; C.fresh2 = true; }
+  }
+  if (L.known) for (let i = 0; q.left > 32 && i < 4; i++) {
+    const [a, b] = RC.part(st, p, 24), was = speed(st, id), more = !C.fresh2 && at === -1 && L.known >= n && was < p.bpm[1], ok = yield* q.go({ a, b, k: C.fresh2 ? .92 : 1, want: more ? Math.max(34, C.T[3] / 4) : Math.min(100, q.left - 6), band: 1, title: i ? 'A little faster' : 'All of it, with the band', note: i ? p.notes[3] || '' : p.notes[2] || '', ask: 'clean' }); if (!ok || !more) break; st.bpm[id] = faster(p, was);
+  }
+  /* a long day has room for one from before */
+  const old = C.T[3] > 200 && q.left > 60 && idle(st, RC.chords.filter(i => i !== id && RC.log(st, i).known)); if (old) { yield* fromMemory(C, q, old, { fit: 32, want: 36, title: RC.pieces[old].title, note: 'Only the names. Is it still there?' }); if (q.left > 40) { const [a, b] = RC.part(st, RC.pieces[old], 24); yield* q.go({ id: old, a, b, want: Math.min(90, q.left - 6), band: 1, title: 'With the band', note: RC.pieces[old].notes[2] || '' }); } }
+}
+function* yours(C) {
+  const { st, hand } = C, first = toy(st, hand), secs = C.T[4] + Math.min(C.more || 0, C.T[4] * .4), sets = []; C.more = 0;
+  for (const id of [first, hand.find(x => x !== first)]) {
+    if (!RC.log(st, id).known) continue; const p = RC.pieces[id], [a, b] = RC.part(st, p, 20), way = (st.days.length >> 1) % 2, pad = p.kind === 'castles' || p.kind === 'own' || p.style === 'city';
+    const menu = p.kind === 'chords' ? (way ? ['three', 'answer', 'solo'] : ['rhythm', 'solo', 'hum']) : pad ? (way ? ['ending', 'three', 'fill', 'hum'] : ['rhythm', 'fill', 'answer', 'hum']) : way ? ['ending', 'three', 'answer', 'hum'] : ['rhythm', 'three', 'answer', 'hum'];
+    for (const m of menu) if (m !== 'answer' || b > a) sets.push({ m, id, a, b });
+  }
+  const n = Math.min(sets.length, Math.max(2, Math.round(secs / 65)));       /* a longer round means more versions, not longer ones */
+  for (const { m, id, a, b } of sets.slice(0, n)) { const Y = YOURS[m]; yield make(C, 4, { id, piece: RC.holes(RC.pieces[id], a, b, Y.open), a, b, k: .9, want: secs / n, guide: m === 'rhythm' ? 0 : 1, band: 1, yours: m, turns: Y.turns, title: Y.title, note: Y.note }); }
+}
+/* once through, then listen to it */
+function* oneTake(C) {
+  const { st, hand } = C; for (const id of st.mins === 25 ? hand : [hand[0]]) {
+    const p = RC.pieces[id], known = RC.log(st, id).known; if (!known) continue; const [a, b] = RC.part(st, p, 62), spot = yield make(C, 5, { id, a, b, want: 38, band: 1, cover: C.today[id] === -1 && !(id === hand[0] ? C.fresh : C.fresh2), take: true, title: p.title, note: 'Once, all the way. Whatever happens, don’t stop.', ask: 'spot' });
     if (spot >= 0) RC.log(st, id).spot = Math.min(spot, p.bars.length - 1);
   }
-};
+}
+const STEPS = [warmUp, recall, hard, changes, yours, oneTake];
+/* the day: its rows for the first page, and every step to be opened when its turn comes, or when somebody wants to go there straight away */
+RC.plan = function (st, day) { const C = { st, day, T: TIME[st.mins], hand: RC.hand(st).slice(), today: {} }, rows = RC.outline(st, day); return { rows, open: k => STEPS[k](C), get told() { const t = C.told; C.told = ''; return t || ''; } }; };
 /* one line about what comes next */
-RC.tomorrow = function (st) {
-  const jobs = RC.hand(st).map(id => RC.job(st, id)), name = j => RC.pieces[j.id].title, fix = jobs.find(j => j.kind === 'fix'), near = jobs.map(j => [j, RC.log(st, j.id).run.length]).sort((x, y) => y[1] - x[1])[0], more = jobs.find(j => j.kind === 'new'), push = jobs.find(j => j.kind === 'push');
-  if (near[1]) return `${name(near[0])}: ${near[1]} of 3 clean days.`; if (fix) return `Next time: ${name(fix)}, ${names(fix.a, fix.b).toLowerCase()}.`; if (more) return `Next time: ${name(more)}, ${names(more.a, more.b).toLowerCase()}.`; return push ? `Next time: ${name(push)} at ${RC.workBpm(RC.pieces[push.id], st)}.` : 'Next time: both from memory, first try.';
+RC.tomorrow = function (st, day) {
+  const m = day && RC.back && RC.back(st, RC.after(day, 1))[0]; if (m) return `Next time: ${m.name}, from ${RC.pieces[m.id].title}.`;
+  const id = RC.hand(st)[0], j = RC.job(st, id), t = RC.pieces[id].title, run = RC.log(st, id).run.length;
+  if (run) return `${t}: ${run} of 3 clean days.`; return j.kind === 'push' ? `Next time: ${t} at ${RC.workBpm(RC.pieces[id], st)}.` : j.kind === 'over' ? 'Next time: from memory, first try.' : `Next time: ${t}, ${small(names(j.a, j.b))}.`;
 };
 /* everything that is yours, one after the other */
-RC.show = function* (st) { for (const id of RC.set(st)) { const piece = RC.pieces[id], bpm = Math.max(piece.bpm[1], RC.workBpm(piece, st)), b = piece.bars.length - 1, loop = RC.loopSeconds(piece, 0, b, bpm), loops = Math.max(1, Math.round(34 / loop)); yield { round: 0, id, piece, a: 0, b, bpm, loops, band: 1, cover: true, title: piece.title, note: '', secs: loops * loop + 240 / bpm + 6 }; } };
+RC.show = function* (st) { for (const id of RC.set(st)) { const piece = RC.pieces[id], bpm = Math.max(piece.bpm[1], RC.workBpm(piece, st)), b = piece.bars.length - 1, loop = RC.loopSeconds(piece, 0, b, bpm), loops = Math.max(1, Math.round(34 / loop)); yield { step: 0, id, piece, a: 0, b, bpm, loops, band: 1, cover: true, title: piece.title, note: '', secs: loops * loop + 240 / bpm + 6 }; } };
 /* for the day something becomes yours: a slightly bigger audience each time */
 RC.dares = ['Play it on your feet, strap on, start to finish.', 'Film one take on your phone. Don’t watch it yet.', 'Watch the last video. Pick one thing to fix, then film it again.', 'Play it for one person. Tell them it takes thirty seconds.', 'Send a clip to a friend.', 'Play two riffs in a row for two people.', 'Play three in a row for someone, with no stop between them.', 'Take your set out: a party, a jam night, an open mic.'];
 if (typeof module !== 'undefined') module.exports = RC;

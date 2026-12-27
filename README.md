@@ -2,23 +2,44 @@
 
 A guitar coach for fifteen minutes a day, with a playable fretboard, made for an iPad. Plain JavaScript, no framework, one page.
 
+![Today](preview/today.png)
+
 **Open it on the iPad:** https://zeng-hy.github.io/daily-riff/, then Share, Add to Home Screen. After that it also opens without a connection, and progress stays on the iPad.
 
-**Or from a PC at home:** double-click `Start Daily Riff.cmd`, then scan the square with the iPad. Recording a take needs the web address: browsers only allow the microphone over https.
+**Or from a PC at home:** double-click `Start Daily Riff.cmd`, then scan the square with the iPad. The tuner, the listening and the recorder need the web address: browsers only allow the microphone over https.
 
-## The plan
+## The day
 
-Two riffs in hand, never more.
+One song and one set of chords in hand. Six steps, in this order:
 
-| Time | What |
-|---|---|
-| 2 min | Each from memory, no tab. Stuck: look at that bar only |
-| 5 min | Only what broke, slow enough for five clean in a row, then a little faster |
-| 3 min | Back and forth between the two, with the band |
-| 4 min | New versions of one of them, hummed first |
-| 1 min | One take, no stopping. Listen back, pick one spot for tomorrow |
+| Step | 15 min | What |
+|---|---|---|
+| 1 Warm-up | 2 min | Tune the six strings, then one exercise that prepares today’s hardest move |
+| 2 From memory | 2 min | The song, no tab. Stuck: tap that bar, look, carry on |
+| 3 The hard spot | 4 min | Only what broke, slow enough for five clean in a row, then a little faster. Nothing broke: new bars, or more speed |
+| 4 Chords | 3 min | A short riff over changes worth knowing, with the name and the number above every chord |
+| 5 Make it yours | 3 min | The same material with your own rhythm, ending or line |
+| 6 One take | 1 min | Once, no stopping. Listen back, pick one spot for tomorrow |
+
+Nothing moves on by itself. A set goes round until you tap Next, the button next to play goes back, and the numbers on top open any step. There is also a day of 5 and one of 25 minutes.
 
 A riff is yours after three practice days running: first try, no tab, full speed, with the band. Then the next one starts, and the old one comes back after 3 days, a week and three weeks.
+
+![Playing](preview/playing.png)
+
+## The tuner and the listening
+
+**Tuner:** play an open string. A dot slides along it towards the wire in the middle, and a line of text says which way to turn. Standard or a half step down.
+
+**Listening:** if you allow it, the page follows you through the microphone. A right note lights up on the neck, a missed one gets a ring in the tab. Moves that keep going wrong come back the next day, then after 3 days, a week and three weeks. The Progress page shows the share of right notes, day by day and by kind of move.
+
+It knows which note should come and checks whether that one sounded, so it hears pitch, not which string or finger. While it listens the app’s own guitar, bass and keys are silent; the drums stay. Turn the TV down. Sound never leaves the device, and nothing is recorded except the take you ask for, which is gone when you go on.
+
+## Songs of your own
+
+“All riffs” takes a Guitar Pro or MusicXML file, a pasted text tab, or a song link. The song goes straight into the daily practice, a few bars a day.
+
+A **song link** carries a whole song behind the `#` of the address, a part that browsers do not send to any server. `node tools/link.cjs song.json` makes one; `RC.fromLink` in `src/importer.js` says what goes into the file.
 
 ## Files
 
@@ -26,17 +47,24 @@ A riff is yours after three practice days running: first try, no tab, full speed
 |---|---|
 | `src/riffs.js` | the exercises, how a day is put together, when a riff is yours |
 | `src/sound.js`, `src/sound.bin` | recorded guitars, amp, drums, bass, keys, and the clock |
+| `src/tuner.js` | how high a string sounds, what to do about it, and the picture |
+| `src/ear.js`, `src/ear-model.js` | listens for the notes that should come; the second file is the trained part, made by `tools/ear` |
+| `src/score.js` | what the listening adds up to: clean passes, broken bars, weak moves and when they come back |
 | `src/take.js` | records one take, plays it back, keeps nothing |
 | `src/neck.js`, `src/tab.js` | the two drawings |
-| `src/importer.js` | pasted tab, Guitar Pro, MusicXML |
-| `src/app.js` | home, player, questions, own riffs, progress |
+| `src/importer.js`, `tools/link.cjs` | pasted tab, Guitar Pro, MusicXML, song links |
+| `src/app.js` | home, player, questions, tuner page, own songs, progress |
 | `serve.py` | home server: hands out `dist/` only, keeps `progress.json` |
 
 Build: `node build.cjs` writes `dist/`. Icons: `python test/icon.py`.
 
 Publish: build, commit and push `main`, then hand `dist/` to the web page (Git Bash): `git push origin "$(git commit-tree HEAD:dist -p origin/gh-pages -m Publish)":refs/heads/gh-pages`
 
-Checks, about a minute side by side: `node test/check_riffs.cjs`, `node test/mutate.cjs`, `node test/plan.cjs` (months of simulated days), `node test/import.cjs`, and with Python `test/sound.py`, `test/flow.py`, `test/tabs.py`, `test/server.py`, `test/online.py`, `test/shots.py safari=1180x746`. `import.cjs` writes the `sample.gp` that `flow.py` and `online.py` open.
+Checks, a few minutes in all:
+
+- `node test/<name>.cjs`: `check_riffs` (can a hand play it?), `mutate` (would that check notice?), `plan` (months of simulated days), `score`, `tuner`, `link`, `import` (writes the `sample.gp` that `flow.py` and `online.py` open)
+- in a browser: `python test/flow.py` clicks through everything; `test/listen.py` has a made-up player with a guitar of its own (`test/robot.js`) play into the microphone; `test/sound.py` measures every exercise; `test/tabs.py` looks for numbers that touch, at every size; `test/shots.py wide=1180x746 tall=820x1106 phone=390x844` takes pictures; `test/server.py`, `test/online.py`
+- `test/ear.py`: every exercise through the listener, faster than life. It wants the whole machine, so do not run it next to the others
 
 All exercises are original. Do not add transcriptions of real songs to `src/`; those come in through the import and stay in the player's own progress.
 
@@ -50,5 +78,7 @@ All exercises are original. Do not add transcriptions of real songs to `src/`; t
 | `emily/` | [Karoryfer Emilyguitar](https://github.com/sfzinstruments/karoryfer.emilyguitar) v1.001 |
 | `bass/` | [Karoryfer Growlybass](https://github.com/sfzinstruments/karoryfer.growlybass) |
 | `drums/` | [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums) by Versilian Studios and Karoryfer |
+
+The trained part of the listening learned from the single notes in `fsbs/` and `emily/`, and from the microphone recordings of [GuitarSet](https://zenodo.org/records/3371780) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): Q. Xi, R. Bittner, J. Pauwels, X. Ye and J. P. Bello, “GuitarSet: A Dataset for Guitar Transcription”, ISMIR 2018. They were changed for it: amplified, equalised, detuned, mixed with noise and drums. No audio from it is in this project. How: `tools/ear/make.py`, `feat.cjs`, `train.py`, `pack.cjs`; `exam.cjs` measures the result.
 
 `vendor/`: alphaTab 1.8.2 (MPL-2.0) reads the tab files, Jost (OFL) is the typeface.

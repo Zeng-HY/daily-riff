@@ -1,4 +1,4 @@
-/* Bring your own riff: pasted text tab, or a Guitar Pro / MusicXML file read by alphaTab. */
+/* Bring your own riff: pasted text tab, a Guitar Pro / MusicXML file read by alphaTab, or a song that sits in a link. */
 (function (root) {
 'use strict';
 const RC = root.RC, STD = [40, 45, 50, 55, 59, 64];
@@ -93,7 +93,41 @@ RC.fromScore = function (info, track, from, to, title) {
   /* how hard each note is played, if the file says so; most files say the same for all of them, and then the beat decides */
   const all = bars.flatMap(b => b.ev), says = new Set(all.map(e => e.how)).size > 1; for (const e of all) { if (says && LOUD[e.how] !== undefined) e.v = Math.max(.3, Math.min(1, LOUD[e.how] + .16 * (e.mark || 0))); delete e.how; }
   const swing = { 1: [1, .64], 2: [2, .64] }[mb0.tripletFeel] || null;
-  return finish(title || info.title, bars, tempo / (spb === 6 ? 1.5 : den === 8 ? .5 : 1), { spb, swing, alt: alt.some(Boolean) ? alt : undefined, band: spb === 4 && bars.every(b => b.len === 16) ? 'beat' : null });
+  return finish(title || info.title, bars, tempo / (spb === 6 ? 1.5 : den === 8 ? .5 : 1), { spb, swing, alt: alt.some(Boolean) ? alt : undefined, band: spb === 4 ? 'beat' : null });
+};
+
+/* ---- a song in a link. What follows the # in an address stays on the device: a browser never sends it along ----
+   {title, bpm: [from, to], bars: [[length in steps, chords, notes, tip]...], tone, band, style, key, why, notes}, written like the riffs in riffs.js and packed by tools/link.cjs */
+const LINK = /[#?&]add=([\w-]+)/, BROKEN = 'This song link is not complete. Copy all of it.';
+RC.isLink = s => LINK.test(s);
+/* unpacks what zlib has packed (deflate, no header). Browsers can do it themselves, but not the older tablets */
+const inflate = RC.inflate = function (src, most) {
+  let at = 0, hold = 0, n = 0; const out = [], bits = k => { while (n < k) { if (at >= src.length) throw new Error('cut short'); hold |= src[at++] << n; n += 8; } const v = hold & (1 << k) - 1; hold >>>= k; n -= k; return v; };
+  const tree = lens => { const count = Array(16).fill(0), from = [0, 0], sym = []; lens.forEach(l => { if (l) count[l]++; }); for (let i = 1; i < 15; i++) from[i + 1] = from[i] + count[i]; lens.forEach((l, s) => { if (l) sym[from[l]++] = s; }); return { count, sym }; };
+  const next = t => { let code = 0, first = 0, i = 0; for (let l = 1; l < 16; l++) { code |= bits(1); const c = t.count[l]; if (code - c < first) return t.sym[i + code - first]; i += c; first = first + c << 1; code <<= 1; } throw new Error('no such code'); };
+  const steps = (extra, base) => extra.map(e => { const v = [base, e]; base += 1 << e; return v; }), LEN = steps([0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5], 3).concat([[258, 0]]), FAR = steps([0, 0, 0, 0, ...Array.from({ length: 26 }, (_, i) => (i >> 1) + 1)], 1);
+  for (let last = 0; !last;) {
+    last = bits(1); const kind = bits(2); let a, b;
+    if (kind === 0) { hold = n = 0; const len = src[at] | src[at + 1] << 8; at += 4; if (at + len > src.length) throw new Error('cut short'); for (let i = 0; i < len; i++) out.push(src[at++]); continue; }
+    if (kind === 1) { a = tree(Array.from({ length: 288 }, (_, i) => i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8)); b = tree(Array(30).fill(5)); }
+    else if (kind === 2) {
+      const hl = bits(5) + 257, hd = bits(5) + 1, hc = bits(4) + 4, c = Array(19).fill(0), all = []; for (let i = 0; i < hc; i++) c[[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15][i]] = bits(3); const t = tree(c);
+      while (all.length < hl + hd) { const s = next(t); if (s < 16) all.push(s); else { const v = s === 16 ? all[all.length - 1] || 0 : 0; for (let i = s === 16 ? 3 + bits(2) : s === 17 ? 3 + bits(3) : 11 + bits(7); i > 0; i--) all.push(v); } } a = tree(all.slice(0, hl)); b = tree(all.slice(hl, hl + hd));
+    } else throw new Error('not packed');
+    for (let s; (s = next(a)) !== 256;) { if (s < 256) out.push(s); else { const [l, le] = LEN[s - 257], len = l + bits(le), [d, de] = FAR[next(b)], far = d + bits(de); if (far > out.length) throw new Error('before the start'); for (let i = 0; i < len; i++) out.push(out[out.length - far]); } if (out.length > most) throw new Error('too long'); }
+  }
+  return Uint8Array.from(out);
+};
+RC.fromLink = function (s) {
+  const m = LINK.exec(s); let o; try { o = JSON.parse(new TextDecoder().decode(inflate(Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), 2e5))); } catch (e) { throw new Error(BROKEN); }
+  const text = (x, n) => typeof x === 'string' ? x.trim().slice(0, n) : '', one = (x, all, or) => all.includes(x) ? x : or, num = x => Math.max(30, Math.min(220, Math.round(+x) || 0)), title = text(o && o.title, 60), id = [...title.toLowerCase()].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 2147483647, 7).toString(36);      /* the same title is the same song: opened again, the link brings it up to date */
+  if (!title || !Array.isArray(o.bars) || !o.bars.length || o.bars.length > 64) throw new Error(BROKEN); const speeds = Array.isArray(o.bpm) ? o.bpm.map(num).sort((a, b) => a - b) : [50, 80];
+  const bars = o.bars.map((b, i) => { try {
+    const [len, chords, notes, tip] = b; if (!(len > 0 && len <= 48) || String(notes).length > 900 || String(chords).length > 200) throw 0; const x = RC.bar(text(chords, 200), text(notes, 900), null, len)(4);
+    if (x.ev.some(e => !(e.t >= 0 && e.t < len && e.len > 0 && e.len <= 64) || e.notes.some(n => n.f > 24))) throw 0; x.chords.forEach(c => { RC.chord(c[1]); if (!(c[0] >= 0 && c[0] < len)) throw 0; }); x.ev.sort((p, q) => p.t - q.t); if (text(tip, 200)) x.tip = text(tip, 200); return x;
+  } catch (e) { throw new Error(`Bar ${i + 1} in this link makes no sense.`); } });
+  if (!bars.some(b => b.ev.length)) throw new Error('There are no notes in this link.'); let key = text(o.key, 3); try { if (key) RC.chord(key); } catch (e) { key = ''; }
+  return Object.assign({ id: 'own-' + id, kind: 'own', style: one(o.style, ['hendrix', 'city', 'jazz', 'bossa', 'blues', 'funk'], 'own'), band: one(o.band, ['castles', 'rock', 'city', 'jazz', 'funk', 'bossa', 'beat'], 'beat'), tone: one(o.tone, ['edge', 'fuzz', 'city', 'jazz', 'funk'], 'edge'), title, bpm: [speeds[0], speeds[speeds.length - 1]], spb: 4, hand: one(o.hand, [8, 16], 0), hard: 0, why: text(o.why, 200), notes: (Array.isArray(o.notes) ? o.notes : []).slice(0, 4).map(n => text(n, 200)), bars }, key ? { key } : {});
 };
 if (typeof module !== 'undefined') module.exports = RC;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
