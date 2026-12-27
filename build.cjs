@@ -1,17 +1,21 @@
-/* Puts everything into dist/: one page, plus the tab-file reader, icons and offline support. */
+/* Puts everything into dist/: one page, plus the recordings, the tab-file reader, icons and offline support. */
 const fs = require('fs'), path = require('path'), crypto = require('crypto'); const R = f => fs.readFileSync(path.join(__dirname, f), 'utf8'), D = path.join(__dirname, 'dist');
 fs.mkdirSync(path.join(D, 'vendor'), { recursive: true });
 const font = fs.readFileSync(path.join(__dirname, 'vendor/jost-latin.woff2')).toString('base64');
 const css = `@font-face{font-family:Jost;font-weight:400 700;font-display:swap;src:url(data:font/woff2;base64,${font}) format("woff2")}\n` + R('src/style.css');
-const js = ['riffs', 'sound', 'neck', 'tab', 'importer', 'app'].map(f => R(`src/${f}.js`)).join('\n'); if (/<\/script/i.test(js)) throw new Error('script would end early');
-const html = R('src/index.html').replace('/*STYLE*/', () => css).replace('/*SCRIPT*/', () => js); fs.writeFileSync(path.join(D, 'index.html'), html);
+const hash = x => crypto.createHash('sha256').update(x).digest('hex').slice(0, 10), pack = fs.readFileSync(path.join(__dirname, 'src/sound.bin')), sound = `sound-${hash(pack)}.bin`;
+for (const f of fs.readdirSync(D)) if (/^sound-.*\.bin$/.test(f) && f !== sound) fs.unlinkSync(path.join(D, f)); fs.writeFileSync(path.join(D, sound), pack);
+const js = ['riffs', 'sound', 'neck', 'tab', 'importer', 'take', 'app'].map(f => R(`src/${f}.js`)).join('\n'); if (/<\/script/i.test(js)) throw new Error('script would end early');
+const html = R('src/index.html').replace('/*SOUND*/', sound).replace('/*STYLE*/', () => css).replace('/*SCRIPT*/', () => js); fs.writeFileSync(path.join(D, 'index.html'), html);
 for (const f of ['alphaTab.min.js', 'alphaTab.LICENSE', 'jost.OFL.txt']) fs.copyFileSync(path.join(__dirname, 'vendor', f), path.join(D, 'vendor', f));
 fs.writeFileSync(path.join(D, '.nojekyll'), '');   // tells GitHub Pages to hand the files out as they are
-const v = crypto.createHash('sha256').update(html).digest('hex').slice(0, 10);
+const v = hash(html);
 fs.writeFileSync(path.join(D, 'sw.js'), `/* keeps the page usable without a connection; a new version replaces the old one */
 const C = 'daily-riff-${v}', FILES = ['./', 'app.webmanifest', 'icon-180.png', 'icon-512.png', 'vendor/alphaTab.min.js'];
-self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('daily-riff-') && x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
+/* the recordings are big and hardly ever change: they stay when the page is updated */
+const B = 'daily-riff-${sound}', BIG = '${sound}';
+self.addEventListener('install', e => e.waitUntil(Promise.all([caches.open(C).then(c => c.addAll(FILES)), caches.open(B).then(c => c.match(BIG).then(r => r || c.add(BIG)))]).then(() => self.skipWaiting())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('daily-riff-') && x !== C && x !== B).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => { const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || /\\/(connect|progress)$/.test(u.pathname)) return; const page = e.request.mode === 'navigate'; e.respondWith(page ? fetch(e.request).then(r => { if (r.ok) { const k = r.clone(); caches.open(C).then(c => c.put('./', k)); } return r; }).catch(() => caches.match('./')) : caches.match(e.request).then(r => r || fetch(e.request))); });
 `);
 fs.writeFileSync(path.join(D, 'app.webmanifest'), JSON.stringify({ name: 'Daily Riff', short_name: 'Daily Riff', start_url: './', scope: './', display: 'standalone', background_color: '#6E1C2B', theme_color: '#6E1C2B', icons: [{ src: 'icon-180.png', sizes: '180x180', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }] }, null, 1));

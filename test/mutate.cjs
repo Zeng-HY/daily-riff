@@ -6,7 +6,7 @@ const cases = [
   ['wrong note', "2& G4:2 2; 3 B3:1+e3:1 2; 3& ^B5", "2& G3:2 2; 3 B3:1+e3:1 2; 3& ^B5"],
   ['bar too long', '4 G4:2+B3:1 4\')', '4 G4:2+B3:1 6\')'],
   ['overlap', '1 A5:1 2; 1& A8:4 2', '1 A5:1 3; 1& A8:4 2'],
-  ['hammer from a dead note', '1 E0 2; 1a D5:1 1; 2 ^D6', '1 E0 2; 1a ^D5:1 1; 2 ^D6'],
+  ['hammer from a dead note', '1 >E0 2; 1a D5:1 1; 2 ^D6', '1 >E0 2; 1a ^D5:1 1; 2 ^D6'],
   ['slide changes finger', '1& /D7:3+/G7:3+/B5:1 6', '1& /D7:4+/G7:3+/B5:1 6'],
   ['one finger, two frets', "2 ^B5:4 2; 2& ^B3:1 2; 3 E3:T 8", "2 ^B5:2 2; 2& ^B3:1 2; 3 E3:T 8"],
   ['fingers crossed', '2 D7:3 2; 2& G5:1 2; 3 B6:2 2', '2 D7:3 2; 2& G5:1 2; 3 B6:2+e5:3 2'],

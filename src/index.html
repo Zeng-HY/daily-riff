@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Daily Riff</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="A short riff workout every day, on a fretboard you can see and hear.">
+<meta name="description" content="Fifteen minutes of guitar a day: two riffs, played until they are yours, on a fretboard you can see and hear.">
 <meta name="theme-color" content="#6E1C2B">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
 <link rel="manifest" href="app.webmanifest">
 <style>/*STYLE*/</style>
 </head>
-<body data-style="hendrix">
+<body data-style="hendrix" data-sound="/*SOUND*/">
 
 <main id="home" hidden>
   <header class="top">
@@ -25,9 +25,9 @@
   </header>
   <div class="today">
     <div class="lead">
-      <p id="when"></p><h1 id="what"></h1><p id="focus"></p><p id="note"></p>
+      <p id="when"></p><h1 id="what"></h1><ul id="hand"></ul><p id="note">Three days running, first try, no tab, full speed: then it is yours, and the next one starts.</p>
       <div class="start">
-        <div class="seg" id="mins" role="radiogroup" aria-label="Minutes"><button type="button" role="radio" value="5">5</button><button type="button" role="radio" value="12">12</button><button type="button" role="radio" value="20">20 min</button></div>
+        <div class="seg" id="mins" role="radiogroup" aria-label="Minutes"><button type="button" role="radio" value="5">5</button><button type="button" role="radio" value="15">15</button><button type="button" role="radio" value="25">25 min</button></div>
         <button type="button" class="pri" id="go"></button>
       </div>
     </div>
@@ -40,16 +40,16 @@
   <header class="bar">
     <button type="button" class="ico" id="close" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="ttl"><h1 id="pName"></h1><p id="pSet"></p></div>
-    <div id="pips" aria-hidden="true"></div><span id="left"></span>
+    <div id="pips" aria-hidden="true"></div><span id="left"></span><span id="meter"></span>
   </header>
   <canvas id="neck" role="img" aria-label="Fretboard. Tap a fret to hear it."></canvas>
   <div class="paper strip"><div id="tab"></div><div id="card" role="status" hidden></div></div>
-  <footer class="ctl">
+  <footer class="foot"><div class="ctl">
     <button type="button" id="pp" aria-label="Play"><svg viewBox="0 0 24 24"><path class="p" d="M8 5.2v13.6L19 12z"/><path class="q" d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg></button>
     <div class="tempo" role="group" aria-label="Speed"><button type="button" class="ico" id="slower" aria-label="Slower"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><output id="bpm"></output><button type="button" class="ico" id="faster" aria-label="Faster"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button></div>
     <div class="who"><button type="button" class="tg" id="guide" aria-pressed="true">Guitar</button><button type="button" class="tg" id="band" aria-pressed="false">Band</button></div>
-    <button type="button" class="line" id="next">Next</button>
-  </footer>
+    <button type="button" class="line" id="next">Next</button><button type="button" class="line" id="daily">Practise this daily</button>
+  </div><div id="ask" role="status" hidden></div></footer>
 </main>
 
 <main id="riffs" hidden>
@@ -58,7 +58,7 @@
     <div id="lists"></div>
     <form id="add" class="paper" novalidate>
       <h2>Learn a real song</h2>
-      <p>The riffs in the plan are my own, written to train the skills. For the real “Castles Made of Sand”, or any other song, add its tab. It then joins your daily workout two bars at a time.</p>
+      <p>The riffs here are my own, written to train the skills. For the real “Castles Made of Sand”, or any other song, add its tab. It becomes the second riff in your daily practice, two bars at a time.</p>
       <label class="pick">Choose a tab file<input type="file" id="file"></label>
       <textarea id="text" rows="5" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Paste a text tab" placeholder="or paste a text tab here"></textarea>
       <p class="tip">Guitar Pro and MusicXML files keep the real rhythm. Pasted text only guesses it from the spacing.</p>

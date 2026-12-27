@@ -3,6 +3,7 @@ const RC = require('../src/riffs.js');
 const PC = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
 const SCALE = { // allowed notes per piece
   c1:'G A B C D E F#', c2:'G A C D E F', c3:'G A B C D E F', c4:'G A B C D E F', c5:'G A B D E', c6:'G A B C D E F', c7:'G A B C D E F',
+  c8:'G A Bb B C D Eb E F', c9:'G A B D E F#', c10:'G A B D E', c11:'A B C D E G', c12:'G A B C D E F',
   r1:'E G Ab A B D', r2:'C D E F G A B', r3:'C D E F G A B', r4:'A C C# D E G', r5:'C D E F G A B', r6:'C D E F G A B', r7:'E F# G Ab A B C# D' };
 const EXTRA = { r3:['Ab','Eb'], r5:['Ab','Bb'], r7:['F','C#','G'] }; // deliberate colour notes
 let bad = 0, warn = 0; const say = (lvl, p, b, e, m) => { lvl === 'BAD' ? bad++ : warn++; console.log(`${lvl} ${p.id} bar ${b + 1} step ${e ? e.t : '-'}: ${m}`); };
@@ -65,8 +66,5 @@ for (const p of Object.values(RC.pieces)) {
     for (const n of e.notes) { if (last[n.s]) last[n.s].end = Math.min(last[n.s].end, T); last[n.s] = { ...n, end: T + n.len }; }
   }
 }
-console.log(`${Object.keys(RC.pieces).length} exercises, ${bad} errors, ${warn} warnings\n`);
-// workouts
-for (const mins of [5, 12, 20]) { const row = []; for (let w = 0; w < 8; w++) for (let d = 0; d < 5; d++) row.push(Math.round(RC.build(w, d, mins, {}).secs / 6) / 10); console.log(`${mins} min plan: shortest ${Math.min(...row)}, longest ${Math.max(...row)}`); }
-const s = RC.build(0, 0, 12, {}); console.log('\nWeek 1, day 1:'); s.blocks.forEach(b => console.log(' ', b.label, '|', RC.pieces[b.id].title, '|', b.sets.map(x => `${x.text} ${x.bpm}bpm x${x.loops}`).join(' / ')));
+console.log(`${Object.keys(RC.pieces).length} exercises, ${bad} errors, ${warn} warnings`);
 process.exit(bad ? 1 : 0);

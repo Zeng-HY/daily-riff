@@ -40,7 +40,7 @@ function readBar(seg, width) {
         if (last && back === 'b') { if (f > last.f && f - last.f <= 4) last.bend = f - last.f; continue; }
         if (last && back === 'r') continue;
         const leg = last && (back === 'h' || back === 'p' || back === '^' || back === 't') ? 'h' : last && (back === '/' || back === '\\' || back === 's') ? 's' : '';
-        last = { s, f, col, two: txt.length > 1, leg, fin: '', bend: 0, rel: 0, vib: false }; notes.push(last);
+        last = { s, f, col, two: txt.length > 1, leg, fin: '', bend: 0, rel: 0, vib: false, soft: back === '(' && line[i + 1] === ')' }; notes.push(last);
       } else if (/x/i.test(ch)) { last = null; notes.push({ s, x: true, col: i }); }
       else if (last && ch.toLowerCase() === 'b' && !/\d/.test(line[i + 1] || '')) last.bend = 2;
       else if (last && (ch === '~' || ch.toLowerCase() === 'v')) last.vib = true;
@@ -53,8 +53,8 @@ function readBar(seg, width) {
   const c0 = Math.min(groups[0].col, groups[0].col <= 3 ? 3 : 1), use = width - c0, unit = groups.length > 16 ? .5 : 1; let prev = -unit;
   let at = groups.map(g => { const t = Math.max(prev + unit, Math.round((g.col - c0) / use * 16 / unit) * unit); return prev = t; });
   if (at[at.length - 1] > 16 - unit) at = groups.map((g, i) => Math.floor(i * 16 / groups.length / unit) * unit);
-  groups.forEach((g, i) => { const len = Math.max(unit, Math.min(8, (i + 1 < at.length ? at[i + 1] : 16) - at[i])), ghost = g.n.every(n => n.x);
-    bar.ev.push({ t: at[i], len, ghost, notes: g.n.map(n => { const o = Object.assign({ len }, n); delete o.col; delete o.two; return o; }) }); });
+  groups.forEach((g, i) => { const len = Math.max(unit, Math.min(8, (i + 1 < at.length ? at[i + 1] : 16) - at[i])), ghost = g.n.every(n => n.x), mark = g.n.every(n => n.soft) ? -1 : 0;                 /* a number in brackets is barely touched */
+    bar.ev.push({ t: at[i], len, ghost, mark, notes: g.n.map(n => { const o = Object.assign({ len }, n); delete o.col; delete o.two; delete o.soft; return o; }) }); });
   return bar;
 }
 
@@ -68,6 +68,7 @@ RC.readScore = function (bytes, at) {
   return { score, tracks, title: [score.title, score.artist].filter(Boolean).join(', '), bars: score.masterBars.length };
 };
 RC.firstBar = (score, track) => { const b = score.tracks[track].staves[0].bars, i = b.findIndex(x => x.voices.some(v => v.beats.some(q => q.notes.length))); return Math.max(0, i); };
+const LOUD = [.3, .38, .46, .54, .64, .74, .86, .96];      /* ppp to fff */
 RC.fromScore = function (info, track, from, to, title) {
   const { score } = info, staff = score.tracks[track].staves[0], tun = [...staff.stringTuning.tunings].reverse(), bars = [];
   const diff = tun.map((m, i) => m - STD[i]), base = [...diff].sort((a, b) => a - b)[2], alt = diff.map(d => d - base), cap = staff.capo || 0;
@@ -84,11 +85,13 @@ RC.fromScore = function (info, track, from, to, title) {
         if (n.isTieDestination) { if (open[s]) open[s].len += len; continue; }
         const o = { s, len, fin: '' };
         if (n.isDead) o.x = true; else Object.assign(o, { f: n.fret + cap, leg: n.hammerPullOrigin ? 'h' : n.slideOrigin ? 's' : '', bend: n.hasBend && n.bendPoints ? Math.max(...n.bendPoints.map(b => b.value)) / 2 : 0, rel: 0, vib: !!n.vibrato });
-        open[s] = o; if (!at.has(t)) at.set(t, { t, len, notes: [] }); const e = at.get(t); if (!e.notes.some(m => m.s === s)) e.notes.push(o); e.len = Math.max(e.len, len);
+        open[s] = o; if (!at.has(t)) at.set(t, { t, len, notes: [], how: q.dynamics }); const e = at.get(t); if (n.accentuated === 1 || n.accentuated === 2) e.mark = 1; else if (n.isGhost && !e.mark) e.mark = -1; if (!e.notes.some(m => m.s === s)) e.notes.push(o); e.len = Math.max(e.len, len);
       }
     }
     bar.ev = [...at.values()].filter(e => e.t < bar.len - 1e-6).sort((a, b) => a.t - b.t);  /* files with one beat too many exist */ bar.ev.forEach(e => { e.ghost = e.notes.every(n => n.x); }); bars.push(bar);
   }
+  /* how hard each note is played, if the file says so; most files say the same for all of them, and then the beat decides */
+  const all = bars.flatMap(b => b.ev), says = new Set(all.map(e => e.how)).size > 1; for (const e of all) { if (says && LOUD[e.how] !== undefined) e.v = Math.max(.3, Math.min(1, LOUD[e.how] + .16 * (e.mark || 0))); delete e.how; }
   const swing = { 1: [1, .64], 2: [2, .64] }[mb0.tripletFeel] || null;
   return finish(title || info.title, bars, tempo / (spb === 6 ? 1.5 : den === 8 ? .5 : 1), { spb, swing, alt: alt.some(Boolean) ? alt : undefined, band: spb === 4 && bars.every(b => b.len === 16) ? 'beat' : null });
 };

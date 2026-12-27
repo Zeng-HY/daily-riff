@@ -59,36 +59,39 @@ class Neck {
     if (label !== '' && label !== undefined) { g.fillStyle = hollow ? col : INK; g.font = `700 ${Math.round(R * 1.12)}px Jost, Futura, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, x, y + R * .06); }
     g.globalAlpha = 1;
   }
-  show(tl, own) { this.tl = tl; this.own = own; this.hits = {}; this.last = null; }
+  /* peek: null, or the only bars that may be seen (playing from memory) */
+  show(tl, own, peek) { this.tl = tl; this.own = own; this.peek = peek || null; this.hits = {}; }
   label(n) { return this.own ? n.f : n.fin; }
 
-  /* pos comes from the player: {step, round} while playing, null when stopped */
-  draw(pos, spStep) {
+  /* pos comes from the player: {step, round} while playing, null when stopped; offer: notes to choose from when it is your turn */
+  draw(pos, spStep, offer) {
     if (!this.size()) return; const g = this.g, now = performance.now() / 1000;
     g.setTransform(this.d, 0, 0, this.d, 0, 0); g.clearRect(0, 0, this.w, this.h); g.drawImage(this.board, 0, 0, this.w, this.h);
-    if (pos && this.tl) for (const e of this.tl.ev) if (pos.step >= e.step && pos.step < e.step + 1 && this.hits[e.bar + '.' + e.step] !== pos.round) {
-      this.hits[e.bar + '.' + e.step] = pos.round; for (const n of e.notes) this.vib[n.s] = { t: now, x: n.x ? this.X(this.to) * .4 : n.f ? this.spot(n.f) : this.left, a: n.x ? .25 : 1 };
+    const ev = !this.tl || (offer && offer.only) ? [] : this.peek ? this.tl.ev.filter(e => this.peek.has(e.bar)) : this.tl.ev;
+    if (pos) for (const e of ev) if (pos.step >= e.step && pos.step < e.step + 1 && this.hits[e.bar + '.' + e.step] !== pos.round) {
+      this.hits[e.bar + '.' + e.step] = pos.round; for (const n of e.notes) this.vib[n.s] = { t: now, x: n.x ? this.X(this.to) * .4 : n.f ? this.spot(n.f) : this.left, a: n.x ? .25 : .3 + .9 * e.v };
     }
     this.strings(now);
     if (this.tl) {
       const seen = new Set(), L = this.tl.len, col = n => FINGER[this.own ? '' : n.fin];
-      for (const e of this.tl.ev) for (const n of e.notes) { if (n.x) continue; const k = n.s + '.' + n.f; if (seen.has(k)) continue; seen.add(k); g.globalAlpha = .34; g.fillStyle = col(n); g.beginPath(); g.arc(this.spot(n.f), this.Y(n.s), Math.max(4, this.R * .24), 0, 7); g.fill(); g.globalAlpha = 1; }
+      for (const e of ev) for (const n of e.notes) { if (n.x) continue; const k = n.s + '.' + n.f; if (seen.has(k)) continue; seen.add(k); g.globalAlpha = .34; g.fillStyle = col(n); g.beginPath(); g.arc(this.spot(n.f), this.Y(n.s), Math.max(4, this.R * .24), 0, 7); g.fill(); g.globalAlpha = 1; }
       const step = pos ? pos.step : -.001, ahead = Math.max(2, Math.min(8, .95 / spStep));
       const coming = [];
-      for (const e of this.tl.ev) { if (e.ghost) continue; for (const st of [e.step, e.step + L]) if (st > step && st - step <= (pos ? ahead : 1)) coming.push([st - step, e]); }
+      if (offer) for (const n of offer.notes) this.dot(this.spot(n.f), this.Y(n.s), n.fin === undefined ? '#F6EFDD' : col(n), n.fin === undefined ? '' : this.label(n), n.home ? .74 : .56, offer.soft ? .3 : 1, !n.home);
+      for (const e of ev) { if (e.ghost) continue; for (const st of [e.step, e.step + L]) if (st > step && st - step <= (pos ? ahead : 1)) coming.push([st - step, e]); }
       coming.sort((a, b) => a[0] - b[0]);
       const live = new Set();
-      if (pos) for (const e of this.tl.ev) for (const n of e.notes) if (!n.x && step >= n.start && step < n.end) live.add(n.s + '.' + n.f);
+      if (pos) for (const e of ev) for (const n of e.notes) if (!n.x && step >= n.start && step < n.end) live.add(n.s + '.' + n.f);
       coming.slice(0, 2).reverse().forEach(([d, e], i, all) => { const first = i === all.length - 1, a = first ? 1 : .42;
         for (const n of e.notes) { if (n.x) continue; const x = this.spot(n.f), y = this.Y(n.s), c = col(n); if (!live.has(n.s + '.' + n.f)) this.dot(x, y, c, this.label(n), .92, a, true);
           if (first && pos && !calm()) { const k = Math.min(1, d / ahead); g.globalAlpha = (1 - k) * .9; g.lineWidth = 2.5; g.strokeStyle = c; g.beginPath(); g.arc(x, y, this.R * (1 + 1.25 * k), 0, 7); g.stroke(); g.globalAlpha = 1; } } });
-      if (pos) for (const e of this.tl.ev) { const since = step - e.step;
+      if (pos) for (const e of ev) { const since = step - e.step;
         if (e.ghost) { if (since >= 0 && since < 1) for (const n of e.notes) { const x = this.spot(Math.max(this.from + 1, this.handAt(step))), y = this.Y(n.s), z = this.R * .34; g.globalAlpha = .85 * (1 - since); g.strokeStyle = '#F6EFDD'; g.lineWidth = 3; g.beginPath(); g.moveTo(x - z, y - z); g.lineTo(x + z, y + z); g.moveTo(x + z, y - z); g.lineTo(x - z, y + z); g.stroke(); g.globalAlpha = 1; } continue; }
         for (const n of e.notes) { const into = step - n.start; if (n.x || into < 0 || step >= n.end + .6) continue; const gone = Math.max(0, step - n.end) / .6; let x = this.spot(n.f), y = this.Y(n.s);
           if (n.next) { const go = n.next.start - Math.min(.15 / spStep, (n.next.start - n.start) * .55); if (step > go) x += (this.spot(n.next.f) - x) * Math.min(1, (step - go) / (n.next.start - go)); if (step >= n.next.start) continue; }
           if (n.bend) y -= Math.min(1, into * spStep / .16) * this.gap * .38 * Math.min(1, n.bend / 2); if (n.vib && into * spStep > .2) y += Math.sin(now * 32) * 2.4;
-          const sec = into * spStep, pop = calm() ? 1 : 1 + .28 * Math.max(0, 1 - sec / .13);
-          if (!calm() && sec < .34) { g.globalAlpha = .55 * (1 - sec / .34); g.lineWidth = 3; g.strokeStyle = col(n); g.beginPath(); g.arc(x, y, this.R * (1.1 + sec * 3.2), 0, 7); g.stroke(); g.globalAlpha = 1; }
+          const sec = into * spStep, pop = calm() ? 1 : 1 + .5 * e.v * e.v * Math.max(0, 1 - sec / .13);                 /* a hard note jumps, a soft one hardly moves */
+          if (!calm() && sec < .34) { g.globalAlpha = .75 * e.v * (1 - sec / .34); g.lineWidth = 1 + 3 * e.v; g.strokeStyle = col(n); g.beginPath(); g.arc(x, y, this.R * (1.1 + sec * 3.2), 0, 7); g.stroke(); g.globalAlpha = 1; }
           this.dot(x, y, col(n), this.label(n), pop, 1 - gone, n.f === 0); } }
       if (this.hand) this.pick(pos, step);
       if (pos && pos.lead) { g.globalAlpha = .94; g.fillStyle = '#F6EFDD'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 24; g.font = `700 ${Math.round((this.bot - this.top) * .62)}px Jost, Futura, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(pos.lead, this.w / 2, (this.top + this.bot) / 2 + 6); g.shadowBlur = 0; g.shadowColor = 'transparent'; g.globalAlpha = 1; }

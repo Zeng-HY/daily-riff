@@ -5,7 +5,13 @@ const RC = root.RC, NS = 'http://www.w3.org/2000/svg';
 const el = (n, a, kids) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (typeof kids === 'string') e.textContent = kids; else if (kids) kids.forEach(c => c && e.append(c)); return e; };
 class Tab {
   constructor(box, onBar) { this.box = box; this.onBar = onBar; this.inner = document.createElement('div'); this.inner.className = 'rows'; box.append(this.inner); }
-  show(p, a, b) { this.p = p; this.a = a; this.b = b; this.key = ''; this.render(); }
+  /* covered: no numbers, only chords and beats; tapping a bar uncovers it */
+  show(p, a, b, covered) { this.p = p; this.a = a; this.b = b; this.key = ''; this.box.classList.toggle('cover', !!covered); this.loose = false; this.ask(false); this.render(); }
+  peek(i) { if (this.place[i]) this.place[i].g.classList.add('peek'); }
+  open() { this.box.classList.remove('cover'); }
+  /* waiting for a bar to be picked; guess is the one that will be taken if nobody picks */
+  ask(on, guess) { this.box.classList.toggle('asking', !!on); (this.place || []).forEach((q, i) => q.g.classList.toggle('guess', !!on && i === guess)); }
+  turn(text) { if (this.said !== text) { this.said = text; this.inner.querySelectorAll('.yt').forEach(t => t.textContent = text); } }
   render() {
     const p = this.p; if (!p) return; const W = this.box.clientWidth, H = this.box.clientHeight; if (!W || !H) return;
     const key = [p.id, W, H].join(); if (key === this.key) return this.mark(); this.key = key;
@@ -14,9 +20,9 @@ class Tab {
     let size = Math.min(28, gap * .98);                    /* as big as fits, without two numbers touching on one string */
     for (const bar of p.bars) { const last = {}, step = (bar.len * unit - indent) / bar.len; for (const e of bar.ev) for (const m of e.notes) { const c = m.x ? 1 : String(m.f).length, q = last[m.s]; if (q) size = Math.min(size, ((e.t - q.t) * step - 5) / (.28 * (c + q.c))); last[m.s] = { t: e.t, c }; } }
     size = Math.max(11, size); const lift = size * .5 + 8, top = 16 + lift + Math.max(0, (rowH - 61 - gap * 5 - size * .86) / 2);   /* chord names stay clear of the arcs on the top string */
-    this.inner.replaceChildren(); this.rowH = rowH; this.rows = rows; this.seen = seen; this.place = []; this.marks = new Map(); this.heads = [];
+    this.said = ''; this.inner.replaceChildren(); this.rowH = rowH; this.rows = rows; this.seen = seen; this.place = []; this.marks = new Map(); this.heads = [];
     for (let r = 0; r < rows; r++) {
-      const mine = p.bars.slice(r * perRow, (r + 1) * perRow), svg = el('svg', { width: W, height: rowH, class: 'row' }); let x0 = 18;
+      const mine = p.bars.slice(r * perRow, (r + 1) * perRow), svg = el('svg', { width: W, height: rowH, class: 'row' }), fields = []; let x0 = 18, field = null;
       mine.forEach((bar, k) => {
         const i = r * perRow + k, w = bar.len * unit, left = x0, X = t => left + indent + t * (w - indent) / bar.len, Y = s => top + (5 - s) * gap, g = el('g', { class: 'bar', 'data-bar': i, role: 'button', tabindex: 0, 'aria-label': `Bar ${i + 1}` });
         g.append(el('rect', { x: x0, y: 0, width: w, height: rowH, class: 'hit' }));
@@ -26,6 +32,8 @@ class Tab {
         const label = bar.chords.length > 1 && unit * 4 < 60 ? 13 : 16; let free = x0 + (n > 1 ? 26 : 0); for (const [t, name] of bar.chords) { const x = Math.max(X(t) - 6, free); free = x + name.length * label * .56 + 7; g.append(el('text', { x, y: top - lift, class: 'ch', 'font-size': label }, name.replace('b', '♭').replace('#', '♯'))); }
         const base = Y(0) + size * .36 + 20, spb = p.spb, words = spb === 4 ? ['', 'e', '&', 'a'] : spb === 3 ? ['', '&', 'a'] : [], used = new Set(bar.ev.filter(e => !e.ghost).map(e => e.t));
         for (let t = 0; t < bar.len; t++) { const q = t % spb; if (!q) g.append(el('text', { x: X(t), y: base, class: 'ct b' }, String(t / spb + 1))); else if (used.has(t) && words[q]) g.append(el('text', { x: X(t), y: base, class: 'ct' }, words[q])); }
+        /* yours to fill: open bars next to each other become one field */
+        if (bar.you !== undefined) { const a = X(bar.you) - (bar.you ? unit * .5 : indent * .5), f = field && bar.you === 0 ? field : { a }; f.z = x0 + w - 8; if (f !== field) fields.push(f); field = f; } else field = null;
         const prev = {};
         for (const e of bar.ev) {
           const pair = e.notes.filter(m => m.leg === 'h'), low = pair.length > 1 ? Math.min(...pair.map(m => m.s)) : -1;   /* two strings at once: one arc above, one below */
@@ -38,13 +46,14 @@ class Tab {
             if (m.vib && m === e.notes[e.notes.length - 1]) g.append(el('path', { d: `M${x + bw / 2 + 2} ${y}` + 'q3 -5 6 0t6 0t6 0t6 0', class: 'sl' }));
             prev[m.s] = { x, w: bw, f: m.f };
           }
-          const hand = p.hand === 8 ? e.t / (spb / 2) : p.hand === 16 ? e.t : -1; if (hand >= 0 && Number.isInteger(hand) && e.notes.some(m => !m.leg)) { const x = X(e.t), y = base + 11; g.append(el('path', { d: hand % 2 ? `M${x - 4} ${y + 3}h8l-4 -7z` : `M${x - 4} ${y - 4}h8l-4 7z`, class: 'st' })); }
+          const hand = p.hand === 8 ? e.t / (spb / 2) : p.hand === 16 ? e.t : -1; if (hand >= 0 && Number.isInteger(hand) && e.notes.some(m => !m.leg)) { const x = X(e.t), y = base + 11, k = e.mark > 0 ? 1.45 : e.ghost || e.mark < 0 ? .72 : 1; g.append(el('path', { d: hand % 2 ? `M${x - 4 * k} ${y + 3 * k}h${8 * k}l${-4 * k} ${-7 * k}z` : `M${x - 4 * k} ${y - 4 * k}h${8 * k}l${-4 * k} ${7 * k}z`, class: 'st' })); }     /* a big arrow: dig in; a small one: barely touch it */
         }
         svg.append(g); this.place[i] = { r, X, len: bar.len, g }; x0 += w;
       });
-      const head = el('g', { class: 'head' }, [el('rect', { x: -2, y: top - gap * .45, width: 4, height: gap * 5.9, rx: 2 })]); head.style.display = 'none'; svg.prepend(head);   /* behind the numbers */ this.heads.push(head); this.inner.append(svg);
+      const y5 = top - gap * .4; fields.forEach(({ a, z }) => { const box = { x: a, y: y5, width: z - a, height: gap * 5.8, rx: 10 }; svg.append(el('rect', Object.assign({ class: 'yp' }, box)), el('rect', Object.assign({ class: 'yz' }, box)), el('text', { x: (a + z) / 2, y: top + gap * 2.5 + 9, class: 'yt' }, 'You')); });
+      const head = el('g', { class: 'head' }, [el('rect', { x: -2, y: top - gap * .45, width: 4, height: gap * 5.9, rx: 2 })]); head.style.display = 'none'; fields.length ? svg.append(head) : svg.prepend(head);   /* behind the numbers */ this.heads.push(head); this.inner.append(svg);
     }
-    const pick = ev => { const b = ev.target.closest && ev.target.closest('.bar'); if (b && n > 1) this.onBar(+b.dataset.bar); };
+    const pick = ev => { const b = ev.target.closest && ev.target.closest('.bar'); if (b) this.onBar(+b.dataset.bar); };
     this.inner.onclick = pick; this.inner.onkeydown = ev => { if (ev.key === 'Enter') pick(ev); };
     this.mark();
   }
@@ -56,7 +65,7 @@ class Tab {
     this.heads.forEach(h => h.style.display = 'none');
     if (pos && pos.step >= 0) {
       let k = tl.starts.length - 1; while (k > 0 && tl.starts[k] > pos.step) k--; const i = this.a + k, q = this.place[i]; if (!q) return; const t = pos.step - tl.starts[k], h = this.heads[q.r];
-      h.style.display = ''; h.setAttribute('transform', `translate(${q.X(t)} 0)`); this.scroll(q.r); let best = -1; for (const e of this.p.bars[i].ev) if (e.t <= t + .02) best = e.t; if (best >= 0) on = i + '.' + best;
+      h.style.display = ''; h.setAttribute('transform', `translate(${q.X(t)} 0)`); this.scroll(q.r); let best = -1; if (!this.loose) for (const e of this.p.bars[i].ev) if (e.t <= t + .02) best = e.t; if (best >= 0) on = i + '.' + best;
     }
     if (on !== this.lit) { if (this.lit && this.marks.get(this.lit)) this.marks.get(this.lit).classList.remove('on'); if (on) this.marks.get(on).classList.add('on'); this.lit = on; }
   }

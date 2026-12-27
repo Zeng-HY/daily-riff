@@ -59,7 +59,7 @@ class Page(http.server.SimpleHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
         except ValueError:
             data = None
-        if not isinstance(data, dict) or not isinstance(data.get('done'), dict):
+        if not isinstance(data, dict) or not isinstance(data.get('log'), dict):
             return self.reply(400)
         with LOCK:                                          # write aside, then swap: a crash can't leave half a file
             aside = self.book.with_suffix('.tmp')
