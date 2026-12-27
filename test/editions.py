@@ -20,9 +20,14 @@ with sync_playwright() as pw:
             page.select_option('#edition',str(i))
             links = page.locator('#sources a').evaluate_all('(links) => links.map(a=>a.href)')
             assert links and all(x.startswith('https://') for x in links)
+            title = page.locator('#edition option:checked').inner_text()
+            if title in ('Little Wing','Bold as Love'):
+                assert links[0].endswith({'Little Wing':'ru_mlNYjBOU','Bold as Love':'Wduk82GIwyo'}[title])
+            if title == 'The Wind Cries Mary':
+                assert links[0].endswith('XD2NhZFaNqg')
             urls.update(links)
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (width,i)
-    assert len([u for u in urls if 'youtube.com/watch?' in u]) == 31
+    assert len([u for u in urls if 'youtube.com/watch?' in u]) == 37
     assert 'https://www.bilibili.com/video/BV1DN4y1v73A/' in urls
     print(len(urls),'unique sources')
     import io, wave
