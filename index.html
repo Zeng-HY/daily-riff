@@ -264,7 +264,7 @@ svg { display: block; } .ico svg { width: 28px; height: 28px; fill: none; stroke
 #studio .privateEntry .pri{min-height:44px;font-size:17px;padding:0 22px}
 </style>
 </head>
-<body data-course="course.bin?v=892c9dd733" data-style="hendrix" data-sound="sound-9d5efaa75a.bin" data-book="book-c6d338683a.bin">
+<body data-bytes="141373" data-course="592f402561c3fad891334e27.bin" data-style="hendrix" data-sound="sound-9d5efaa75a.bin" data-book="book-c6d338683a.bin">
 
 <main id="home" hidden>
   <header class="top">
@@ -2673,13 +2673,15 @@ async function pull() {
 }
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-const P = new RC.Player(); P.setTune(st.tune); const take = new RC.Take(P), ear = new RC.Ear(P); if (document.body.dataset.sound) RC.kit.open(document.body.dataset.sound);
+const P = new RC.Player(); P.setTune(st.tune); const take = new RC.Take(P), ear = new RC.Ear(P); RC.ensureKit=()=>{if(document.body.dataset.sound&&!RC.kit.sets&&!RC.kit.opening)RC.kit.open(document.body.dataset.sound)};
+const personalStart=location.hash.startsWith('#room=')||location.hash.startsWith('#studio')||document.getElementById('myCourse')||(!location.hash&&(st.book||(()=>{try{return localStorage.getItem('daily-riff:studio:access')||localStorage.getItem('daily-riff:studio:book')}catch{return false}})()));
+if(!personalStart)RC.ensureKit();
 const neck = new RC.Neck($('neck'), { left: 62, right: 22 }), tab = new RC.Tab($('tab'), pickBar), map = new RC.Neck($('map'), { left: 92, right: 0, foot: 3 });
 const tuner = new RC.Tuner(P, $('pegs'));
 /* run: a session in progress; piece: what is on the neck; wait: the card or question being shown; seen: bars looked at while playing from memory */
 let run = null, piece = null, wait = null, hearing = '', back = 'home', dirty = true, busyTill = 0, lock = null; const seen = new Set();
 
-function show(page) { if (page !== 'riffs') $('original').pause(); for (const id of ['home', 'play', 'tuner', 'riffs', 'heard']) $(id).hidden = id !== page; scrollTo(0, 0); }
+function show(page) { if(page==='play'||page==='riffs')RC.ensureKit(); if (page !== 'riffs') $('original').pause(); for (const id of ['home', 'play', 'tuner', 'riffs', 'heard']) $(id).hidden = id !== page; scrollTo(0, 0); }
 const paint = style => { document.body.dataset.style = style; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = getComputedStyle(document.body).getPropertyValue('--body').trim(); };
 async function awake(on) { try { if (on && navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); else if (!on && lock) { await lock.release(); lock = null; } } catch (e) { lock = null; } }
 const seg = (box, val, set) => { [...box.querySelectorAll('button')].forEach(b => { const on = +b.value === val; b.setAttribute('aria-checked', on); b.onclick = () => set(+b.value); }); };
@@ -3111,7 +3113,7 @@ document.fonts && document.fonts.load('20px Accidentals', '♭').catch(() => {})
 document.fonts && document.fonts.ready.then(() => { map.board = neck.board = null; if (!$('home').hidden) drawMap(); dirty = true; });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 RC.app = { show, paint, awake, P, take, ear, tuner, get score() { return score; }, get st() { return st; }, home, free, begin, step, next, goBack, jump, answer, state: () => ({ run, wait, on: P.on, piece: piece && piece.id, seen: [...seen], hearing }) };
-if (!opened()) { home(); if (st.book && !RC.bookNumber(location.hash)) songs(st.book.number); } pull(); requestAnimationFrame(frame);
+if (!opened()) { home(); if (!personalStart && st.book && !RC.bookNumber(location.hash)) songs(st.book.number); } pull(); requestAnimationFrame(frame);
 })();
 
 /* Practice room. A whole performance, its sections, and optional technique studies
@@ -3301,7 +3303,7 @@ function play(){const a=current();if(!a)return
 function seek(t){if(current())current().currentTime=Math.min(B,Math.max(A,t))}
 function toggle(){if(current()?.paused)play();else {current()?.pause();attempt=0}}
 function selectAudio(i){if(!aud[i]||which===i)return
- const was=current(),t=was.currentTime,running=!was.paused;was.pause();which=i;seek(t);if(running)play()
+ const was=current(),t=was?.currentTime||A,running=was&&!was.paused;was?.pause();which=i;seek(t);if(running)play()
 }
 function text(id,s){if($(id)&&$(id).textContent!==s)$(id).textContent=s}
 function setSpeed(v){speed=Math.max(40,Math.min(100,v));for(const a of aud.filter(Boolean))a.playbackRate=speed/100;text('pace',speed+'%')}
@@ -3354,7 +3356,7 @@ function rhythmTrack(t){
 async function renderPiece(p){
  const tl=R.timeline(p,0,p.bars.length-1),sec=s=>R.warp(p.swing,s)*60/p.bpm[1]/p.spb
  const sr=22050,ac=new OfflineAudioContext(1,Math.ceil(sec(tl.len)*sr),sr),rig=new R.Rig(ac)
- rig.alt=p.alt;await R.kit.opening;await rig.warm(tl,p.tone)
+ rig.alt=p.alt;R.ensureKit();await R.kit.opening;await rig.warm(tl,p.tone)
  for(const e of tl.ev)rig.guitar(e,sec)
  return wav((await ac.startRendering()).getChannelData(0),sr)
 }
@@ -3469,24 +3471,24 @@ function grade(grade){
 }
 async function practice(u){
  stop();const token=version;active=u;source=tracks[u.code];A=Math.max(0,u.start);B=Math.min(u.end,source.end-source.start)
- which=0;R.app.awake(true);holdIndex=-2
+ which=source.clips?1:0;R.app.awake(true);holdIndex=-2
  root.innerHTML='<div class="room"><div class="row roomhead">'+button('‹ 返回','back','line')+'<div><small>'+esc(kind[u.kind]+' · '+scope(u))+'</small><h2>'+esc(label(u))+'</h2></div><div id="modes">'+['听拍','节奏','练句','自测'].map((s,i)=>chip(s,i===0,'mode:'+[0,3,1,2][i])).join('')+'</div></div>'+
- '<p id="cue" role="status">正在准备谱面…</p><div class="paper board"><div class="row setup"><b>'+esc(source.tuning.map(note).join('  '))+(source.capo?'　夹 '+source.capo+' 品':'')+'</b><small>1 食　2 中　3 无　4 小　T 拇　○ 空　× 不弹</small>'+button('练卡点','fix','quiet','id="fixBar"')+button('回到整段','restore','quiet','id="restore" hidden')+button('背弹','hide','quiet','id="hideTab"')+'</div>'+
+ '<small role="status" id="net"></small><p id="cue" role="status">正在准备谱面…</p><div class="paper board"><div class="row setup"><b>'+esc(source.tuning.map(note).join('  '))+(source.capo?'　夹 '+source.capo+' 品':'')+'</b><small>1 食　2 中　3 无　4 小　T 拇　○ 空　× 不弹</small>'+button('练卡点','fix','quiet','id="fixBar"')+button('回到整段','restore','quiet','id="restore" hidden')+button('背弹','hide','quiet','id="hideTab"')+'</div>'+
  '<div id="notation"><div id="changes"></div><canvas id="scoreCanvas" aria-label="可点击定位的六线谱"></canvas></div><div id="blind" hidden><b id="blindText"></b></div>'+
  '<div class="row seek"><input type="range" step=".005" aria-label="片段进度" min="'+A+'" max="'+B+'" value="'+A+'" id="scrubber"><span id="timer"></span></div></div>'+
  '<div class="row tools">'+button('▶ 播放','play','pri','id="listenBtn" disabled')+button('循环','loop','chip','id="loopStudy"')+
- '<div id="audioSwitch">'+(source.audio?chip('现场原声',true,'audio:1'):'')+chip('合成吉他',!source.audio,'audio:0')+'</div><div class="row speed">'+button('−','minus','chip')+'<b id="pace">100%</b>'+button('+','plus','chip')+'</div>'+button('下一步','advance','line','id="advanceStudio"')+'</div>'+
+ '<div id="audioSwitch">'+((source.audio||source.clips)?chip('现场原声',true,'audio:1'):'')+chip('合成吉他',!(source.audio||source.clips),'audio:0')+'</div><div class="row speed">'+button('−','minus','chip')+'<b id="pace">100%</b>'+button('+','plus','chip')+'</div>'+button('下一步','advance','line','id="advanceStudio"')+'</div>'+
  '<div id="assess" hidden><small id="gradeNote"></small><div class="row">'+button('有卡顿','grade:miss','line')+button('已连准三遍','grade:clean','line')+button('独立通过','grade:pass','pri','id="gradePass"')+'</div></div>'+
  '<details><summary>练习目标与指法说明</summary><p>'+esc(u.name)+' '+esc(u.check||'')+'</p><p>'+esc(source.memo||source.desc||'')+'</p><p>图中从左到右是六到一弦。旋律段给落点或双音，指法可按手型调整。速度为选段比例。底部波形表示实录的整体响度，可能包含人声和伴奏。推弦等装饰请对照原声。</p></details></div>'
  canvas=$('scoreCanvas');ctx=canvas.getContext('2d');scrollTo(0,0)
  canvas.onclick=e=>{if(view&&step!==2)seek(view.left+(e.clientX-canvas.getBoundingClientRect().left-38)/view.px)}
  $('scrubber').oninput=e=>seek(+e.target.value)
  try{
- const urls=source.audio?source.audio.map(x=>'data:audio/mpeg;base64,'+x):[await renderPiece(source.piece)]
- if(token!==version){for(const s of urls)if(s.startsWith('blob:'))URL.revokeObjectURL(s);return}
- aud=urls.map(s=>{const a=new Audio(s);a.preload='auto';a.onended=()=>{if(a===current()){if(repeat){seek(A);play()}else finishTest()}};return a})
- $('listenBtn').disabled=false;setMode(u.kind==='memory'?2:0);tick()
- }catch(e){if(token===version)text('cue','音频准备失败。请返回重试。');console.error(e)}
+ const urls=source.clips?[null,await clip(source,1,$('net'))]:source.audio?source.audio.map(x=>'data:audio/mpeg;base64,'+x):[await renderPiece(source.piece)]
+ if(token!==version){for(const s of urls)if(s?.startsWith('blob:'))URL.revokeObjectURL(s);return}
+ aud=urls.map(s=>{if(!s)return null;const a=new Audio(s);a.preload='auto';a.onended=()=>{if(a===current()){if(repeat){seek(A);play()}else finishTest()}};return a})
+ text('net','');$('listenBtn').disabled=false;setMode(u.kind==='memory'?2:0);tick()
+ }catch(e){if(token===version){text('net','');text('cue','音频加载失败，请检查网络。');$('listenBtn').disabled=false;text('listenBtn','重试');$('listenBtn').onclick=e=>{e.stopPropagation();practice(u)}}}
 }
 root.onclick=e=>{
  const b=e.target.closest('[data-do]');if(!b)return
@@ -3504,68 +3506,116 @@ root.onclick=e=>{
  if(cmd==='mode'||cmd==='advance')setMode(cmd==='mode'?+v:[3,2,0,1][step])
  if((cmd==='minus'||cmd==='plus')&&!(step===2&&testOnly()))setSpeed(speed+(cmd==='minus'?-5:5))
  if(cmd==='loop')repeat=!repeat
- if(cmd==='audio'&&step!==2&&step!==3)selectAudio(+v)
+ if(cmd==='audio'&&step!==2&&step!==3){if(+v===0&&source.clips)synth();else selectAudio(+v)}
  if(cmd==='hide'&&step!==2){hidden=!hidden;$('hideTab').textContent=hidden?'看谱':'背弹';cue()}
  if(cmd==='grade'&&step===2)grade(v)
 }
 const file=document.body.dataset.course
-const savedKey='daily-riff:studio:book'
-function remembered(){
- try{return R.bookNumber(localStorage.getItem(savedKey))}catch{return ''}
+const savedKey='daily-riff:studio:access',oldKey='daily-riff:studio:book'
+const get=k=>{try{return localStorage.getItem(k)||''}catch{return ''}}
+const ticket=/^#room=([\w-]{43})$/.exec(location.hash)?.[1]
+const oldNumber=()=>R.bookNumber(get(oldKey))||R.app.st.book?.number
+const cacheName='riff-private-stream-v1', inFlight=new Map()
+let roomKey,busy=false
+function showRate(node,label,done,total,started){
+ if(!node||!node.isConnected)return
+ const speed=done/Math.max(.1,(performance.now()-started)/1000)
+ node.textContent=label+' · '+Math.floor(done*100/total)+'% · '+(done/1e6).toFixed(2)+' / '+(total/1e6).toFixed(2)+' MB'+(done?' · '+(speed/1e6).toFixed(2)+' MB/s':'')
 }
-let busy=false
-function enter(){
- prepare();screen('today')
+async function data(info,node,label){
+ const url='stream/'+info.name
+ let job=inFlight.get(url)
+ if(!job){
+  job={nodes:new Map(),start:performance.now(),count:0}
+  inFlight.set(url,job)
+  job.promise=(async()=>{
+   const cache=await window.caches?.open(cacheName).catch(()=>null)
+   const known=await cache?.match(url).catch(()=>null)
+   const res=known||await fetch(url)
+   if(!res.ok)throw Error('网络暂时无法读取课程文件')
+   let bytes
+   if(!known&&res.body?.getReader){
+    const reader=res.body.getReader();bytes=new Uint8Array(info.size)
+    while(true){
+     const {done,value}=await reader.read();if(done)break
+     bytes.set(value,job.count);job.count+=value.length
+     for(const [n,l] of job.nodes)showRate(n,l,job.count,info.size,job.start)
+    }
+    if(job.count!==info.size)throw Error('下载中断')
+   }else bytes=new Uint8Array(await res.arrayBuffer())
+   let plain
+   try{plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12)},roomKey,bytes.subarray(12))}
+   catch(e){if(known)await cache.delete(url);throw e}
+   if(!known&&cache)await cache.put(url,new Response(bytes)).catch(()=>{})
+   return plain
+  })().finally(()=>inFlight.delete(url))
+ }
+ if(node){job.nodes.set(node,label);showRate(node,label,job.count,info.size,job.start)}
+ return job.promise
 }
-async function unlock(number){
+async function clip(t,i,node){
+ const bytes=await data(t.clips[i],node,i?'现场原声':'合成吉他')
+ return URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}))
+}
+async function synth(){
+ if(!source.clips||aud[0])return selectAudio(0)
+ const tok=version,btn=root.querySelector('[data-do="audio:0"]')
+ btn.disabled=true
+ try{
+  const url=await clip(source,0,$('net'))
+  if(tok!==version){URL.revokeObjectURL(url);return}
+  const a=aud[0]=new Audio(url)
+  a.onended=()=>{if(a===current()&&repeat){seek(A);play()}}
+  text('net','')
+  if(step===0||step===1)selectAudio(0)
+ }catch{if(tok===version)text('net','合成音加载失败，请点合成吉他重试。')}
+ finally{btn.disabled=false}
+}
+function enter(){prepare();screen('today')}
+async function openRoom(explicit){
+ if(pack)return enter()
  if(busy)return
+ const token=typeof explicit==='string'?explicit:ticket||get(savedKey)
+ const number=R.bookNumber(location.hash.slice(8))||oldNumber()
+ if(!token&&!number){
+  enter()
+  const notice=document.createElement('p')
+  notice.textContent='在新设备上，请打开你的专属链接进入实曲课程。'
+  root.querySelector('header').after(notice);return
+ }
  busy=true
+ R.app.show('studio');root.hidden=false
+ root.innerHTML='<div class="duo"><div><h1>Daily Riff</h1><p id="courseMessage" role="status">正在准备今天的练习…</p></div></div>'
  const message=$('courseMessage')
  try{
-  if(!number)throw Error('请输入 12 位歌本号。')
-  message.textContent='正在验证歌本…'
-  const check=await fetch(document.body.dataset.book)
-  if(!check.ok)throw Error('歌本加载失败，请检查网络。')
-  await R.openBook(await check.arrayBuffer(),number)
-  message.textContent='正在载入课程和原声，首次约 48 MB…'
-  const cache=await window.caches?.open('riff-private-audio').catch(()=>null)
-  let res=await cache?.match(file)
-  const cached=!!res
-  if(!res)res=await fetch(file)
-  if(!res.ok)throw Error('课程加载失败，请检查网络后重试。')
-  const bytes=await res.arrayBuffer()
-  const d=await R.readLocked(bytes,number)
-  if(cache&&!cached){
-   await cache.put(file,new Response(bytes)).catch(()=>{})
-   for(const r of await cache.keys())if(r.url!==new URL(file,location.href).href)await cache.delete(r)
+  let secret=token
+  if(!secret){
+   const r=await fetch('stream/legacy.bin')
+   secret=(await R.readLocked(await r.arrayBuffer(),number)).token
   }
+  const raw=Uint8Array.from(atob(secret.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0))
+  roomKey=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt'])
+  const bytes=await data({name:file,size:+document.body.dataset.bytes},message,'课程')
+  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+  const d=await new Response(stream).json()
   attach(d)
-  try{localStorage.setItem(savedKey,number)}catch{}
-  if(root.contains(message)){
-   if(location.hash!=='#studio')history.replaceState(null,'','#studio')
-   enter()
+  try{localStorage.setItem(savedKey,secret);localStorage.removeItem(oldKey)}catch{}
+  if(!ticket)history.replaceState(null,'','#studio')
+  document.querySelector('link[rel=manifest]')?.remove()
+  enter()
+  const wanted=[...new Set([queue.main,queue.skill].filter(Boolean).map(a=>tracks[a.unit.code]?.clips?.[1]).filter(Boolean))]
+  for(const entry of wanted){
+   if(page!=='today')break
+   await data(entry,null,'').catch(()=>{})
   }
- }catch(e){message.textContent=e.message.includes('Nothing opens')?'歌本号不匹配，请重新输入。':e.message}
- finally{busy=false}
+ }catch(e){
+  message.textContent='课程暂未载入，请检查网络或重新打开专属链接。'
+  const retry=document.createElement('button');retry.className='pri';retry.textContent='重试';retry.onclick=()=>openRoom(explicit);message.after(retry)
+ }finally{busy=false}
 }
-function openRoom(explicit){
- if(pack)return enter()
- prepare();screen('today')
- const box=document.createElement('form')
- box.className='paper privateEntry'
- box.innerHTML='<div><b>私人实曲课程</b><small id="courseMessage" role="status">解锁后会在此浏览器记住歌本号。</small></div><input type="password" inputmode="numeric" autocomplete="off" placeholder="12 位歌本号" aria-label="歌本号" required><button class="pri">解锁</button>'
- box.onsubmit=e=>{e.preventDefault();unlock(R.bookNumber(box.querySelector('input').value))}
- root.querySelector('header').after(box)
- const number=typeof explicit==='string'?explicit:remembered()||R.app.st.book?.number
- if(number)unlock(number)
-}
-$('courseOpen').onclick=openRoom
+$('courseOpen').onclick=()=>openRoom()
 if(embedded&&!location.hash)enter()
-else if(location.hash==='#studio'||(!location.hash&&remembered()))openRoom()
-else if(location.hash.startsWith('#studio-')){
- const n=R.bookNumber(location.hash.slice(8))
- if(n){history.replaceState(null,'','#studio');openRoom(n)}
-}
+else if(ticket||location.hash==='#studio'||location.hash.startsWith('#studio-')||(!location.hash&&(get(savedKey)||oldNumber())))openRoom()
 })(globalThis.RC,globalThis.RiffPlan)
 </script>
 </body>
