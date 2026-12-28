@@ -111,3 +111,12 @@
 .privateEntry small{display:block}
 .privateEntry input{padding:10px 12px;border:1px solid #9b8067;border-radius:6px;background:#fffbf0;width:165px;max-width:100%}
 #studio .privateEntry .pri{min-height:44px;font-size:17px;padding:0 22px}
+
+#studio .calendar{display:flex;align-items:baseline;gap:8px 26px;flex-wrap:wrap}
+#studio .dateLine{font-size:17px;color:var(--ink)}
+#studio .dateLine b{font-size:24px}
+#studio .previous{font-size:15px;overflow-wrap:anywhere}
+#studio .previous b{color:#ffce8f}
+#studio .previous details{display:inline-block;margin-left:8px}
+#studio .agenda .unit small{line-height:1.55}
+@media(max-width:610px){#studio .calendar{margin-bottom:18px}#studio .previous{width:100%}}
