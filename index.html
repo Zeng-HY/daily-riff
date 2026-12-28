@@ -271,6 +271,15 @@ svg { display: block; } .ico svg { width: 28px; height: 28px; fill: none; stroke
 #studio .previous details{display:inline-block;margin-left:8px}
 #studio .agenda .unit small{line-height:1.55}
 @media(max-width:610px){#studio .calendar{margin-bottom:18px}#studio .previous{width:100%}}
+
+#studio .restoreFirst{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+#studio .progressTools{font-size:14px;margin-top:6px}
+#studio .progressTools .row{justify-content:flex-start;flex-wrap:wrap}
+#studio .progressTools input{max-width:190px}
+#studio .recoverBox{margin:auto;background:var(--paper);color:var(--dark);border:0;border-radius:16px;padding:24px;width:min(92vw,430px)}
+#studio .recoverBox::backdrop{background:#1c0d0ac0}
+#studio .recoverBox .pri{background:var(--body);color:var(--paper);font-size:17px;padding:0 20px;min-height:46px}
+#studio .recoverBox input{background:#fffaf0;border:1px solid #9c785f;border-radius:8px;padding:8px}
 </style>
 </head>
 <body data-bytes="141635" data-course="8507a0eeb374c54d63241659.bin" data-style="hendrix" data-sound="sound-9d5efaa75a.bin" data-book="book-c6d338683a.bin">
@@ -3148,7 +3157,115 @@ function syncProgress(){
 }
 syncProgress()
 store.courses??={}; store.mins||=15
-function save(){try{const raw=JSON.stringify(store);localStorage.setItem(key,raw);snapshot=raw}catch{alert('浏览器未保存练习进度。请检查本地存储。')}}
+const vault=new Promise(resolve=>{
+ try{
+  const req=indexedDB.open('daily-riff-progress',1)
+  req.onupgradeneeded=()=>req.result.createObjectStore('backup')
+  req.onsuccess=()=>resolve(req.result)
+  req.onerror=req.onblocked=()=>resolve(null)
+ }catch{resolve(null)}
+})
+async function backup(raw){
+ const db=await vault
+ if(!db)return false
+ return new Promise(resolve=>{
+  const tx=db.transaction('backup','readwrite')
+  tx.objectStore('backup').put(raw,key)
+  tx.oncomplete=()=>resolve(true)
+  tx.onabort=tx.onerror=()=>resolve(false)
+ })
+}
+let restored=false,writeFailed=false
+function save(){
+ const raw=JSON.stringify(store)
+ try{localStorage.setItem(key,raw);snapshot=raw;writeFailed=false}
+ catch{writeFailed=true}
+ backup(raw).catch(()=>false).then(ok=>{
+  if(!ok&&writeFailed)alert('设备未能保存，请在「进度备份」中导出文件。')
+ })
+}
+const ready=Promise.race([new Promise(resolve=>setTimeout(resolve,1800)),(async()=>{
+ const db=await vault
+ if(!db)return
+ const prev=await new Promise(resolve=>{
+  const req=db.transaction('backup').objectStore('backup').get(key)
+  req.onsuccess=()=>resolve(req.result)
+  req.onerror=()=>resolve(null)
+ })
+ syncProgress()
+ if(snapshot){if(!prev)await backup(snapshot);return}
+ if(!prev||Object.values(store.courses).some(c=>Object.keys(c.records).length))return
+ const old=JSON.parse(prev)
+ if(!old.courses)return
+ store=old;restored=true;save()
+ if(!root.hidden&&root.querySelector('.calendar'))enter()
+})().catch(()=>{})])
+function backupPanel(){
+ const isApp=navigator.standalone||matchMedia('(display-mode: standalone)').matches
+ const scopeName=location.protocol==='file:'?'本地文件':isApp?'主屏幕 App':'浏览器'
+ const missing=primary==='15A'&&!state.records.p1?.passed
+ return (missing?'<div class="restoreFirst"><span>这里还没有《小小虫》第 1–2 小节的通过记录。</span>'+button('补记已通过','recover','line')+'</div>':'')+
+ '<details class="progressTools"><summary>'+scopeName+' · '+(restored?'已从本机备份恢复':'进度备份')+'</summary><p>Safari 和主屏幕可能各自保存记录。换入口前先导出，在新入口导入。文件仅含本主线和专项进度，不含私人链接或音频。</p><div class="row">'+button('导出进度','export','line')+'<label>导入进度 <input id="progressFile" type="file" accept=".json,application/json"></label></div></details>'
+}
+function recover(){
+ if(primary!=='15A'||state.records.p1?.passed)return
+ const dialog=document.createElement('dialog')
+ const yesterday=new Date((day()-1)*86400000).toISOString().slice(0,10)
+ dialog.className='recoverBox'
+ dialog.innerHTML='<h2>补记自测</h2><p>《小小虫》前奏 · 第 1–2 小节</p><label>通过日期 <input type="date" max="'+new Date(day()*86400000).toISOString().slice(0,10)+'" value="'+yesterday+'"></label><p>只补这一句，不改变其他通过记录。</p><div class="row">'+button('取消','cancel','quiet')+button('确认已通过','confirm','pri')+'</div>'
+ root.append(dialog)
+ dialog.onclose=()=>dialog.remove()
+ dialog.onclick=e=>{
+  const a=e.target.closest('button')?.dataset.do
+  if(!a)return
+  e.stopPropagation()
+  if(a==='cancel')return dialog.close()
+  const t=dialog.querySelector('input').valueAsNumber/86400000
+  if(!Number.isInteger(t)||t<0||t>day())return
+  if(syncProgress())prepare()
+  if(primary!=='15A'||state.records.p1?.passed){dialog.close();return screen('today')}
+  const u=byId('p1'),tmp=P.fresh()
+  P.mark(tmp,t,u,'pass',u.speed)
+  const existing=state.records.p1
+  const record=tmp.records.p1
+  if(existing?.lastDay>t)Object.assign(record,{lastDay:existing.lastDay,grade:existing.grade,speed:existing.speed})
+  record.manual=true
+  state.records.p1=record
+  historyOf(state);save();dialog.close();screen('today')
+ }
+ dialog.showModal()
+}
+function exportProgress(){
+ const file=new Blob([JSON.stringify({format:'riff-1',main:primary,records:state.records,history:historyOf(state)})],{type:'application/json'})
+ const a=document.createElement('a');a.href=URL.createObjectURL(file)
+ a.download='Daily-Riff-'+new Date(day()*86400000).toISOString().slice(0,10)+'.json'
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+async function importProgress(e){
+ const f=e.target.files[0];if(!f)return
+ try{
+  if(f.size>2000000)throw Error()
+  const d=JSON.parse(await f.text())
+  if(d.format!=='riff-1'||d.main!==primary||!d.records)throw Error()
+  if(syncProgress())prepare()
+  if(d.main!==primary)throw Error()
+  const candidate=JSON.parse(JSON.stringify(state))
+  for(const u of all()){
+   const r=d.records[u.id],old=candidate.records[u.id]
+   if(!r)continue
+   if(r.kind!==u.kind||!(r.speed>=40&&r.speed<=100)||!Number.isInteger(r.lastDay)||!Number.isInteger(r.due)||typeof r.passed!=='boolean'||(r.passed&&!Number.isInteger(r.passDay))||(r.days&&!Array.isArray(r.days)))throw Error()
+   if(!old||(!old.passed&&r.passed)||(r.passed===old.passed&&r.lastDay>old.lastDay))candidate.records[u.id]=r
+  }
+  const h=historyOf(candidate)
+  for(const [n,ids] of Object.entries(d.history||{})){
+   if(!/^\d{1,6}$/.test(n)||!Array.isArray(ids))throw Error()
+   h[n]=[...new Set([...(h[n]||[]),...ids.filter(id=>byId(id))])]
+  }
+  P.stats(candidate,day(),all())
+  state=store.courses[primary||'preview']=candidate;save();screen('today')
+  alert('已合并当前课程进度。')
+ }catch{alert('无法导入，请选择同一主线导出的进度文件。')}
+}
 const kind={phrase:'短句',section:'整段',join:'串联',full:'全曲',memory:'背弹',skill:'专项'}
 const mode=(x)=>x.kind==='skill'?'skill':'song'
 let units,sections,skills,primary,state,stats,queue,active,source,version=0
@@ -3247,7 +3364,7 @@ function calendar(){
   const first=names.slice(0,2).join('　/　')
   return '<div class="previous"><b>'+title+'</b>　'+first+(names.length>2?'<details><summary>另有 '+(names.length-2)+' 项</summary>'+names.slice(2).join('<br>')+'</details>':'')+'</div>'
  }
- return '<div class="calendar"><div class="dateLine"><b>第 '+number+' 天</b>　'+(d.getMonth()+1)+' 月 '+d.getDate()+' 日 · 星期'+'日一二三四五六'[d.getDay()]+'</div>'+summary(now-1,'昨天通过')+summary(now,'今天通过')+'</div>'
+ return '<div class="calendar"><div class="dateLine"><b>'+(Object.keys(history).length?'第 '+number+' 天':'尚无练习记录')+'</b>　'+(d.getMonth()+1)+' 月 '+d.getDate()+' 日 · 星期'+'日一二三四五六'[d.getDay()]+'</div>'+summary(now-1,'昨天通过')+summary(now,'今天通过')+'</div>'
 }
 function category(t){
  if(!t)return '自由练习'
@@ -3281,7 +3398,7 @@ function today(){
   const time=a.minutes+(i===0?spare-(suggest.length>1?Math.floor(spare*.3):0):i===1?Math.floor(spare*.3):0)
   return button('<i>'+String(i+1).padStart(2,'0')+'</i><span><b>'+esc(label(u))+'</b><small>'+category(a)+' · '+esc(scope(u))+'<br>'+esc(u.name)+'</small></span><em>'+time+'′</em>','open:'+u.id,'unit')
  }).join('')
- return header('today')+calendar()+'<div class="duo"><div><div class="kicker">'+category(hero)+' · '+kind[first.kind]+'　/　'+esc(scope(first))+'</div><h1>'+esc(tracks[first.code].title)+'</h1><h2>'+esc(first.name)+'</h2><p>'+esc(first.pulse||first.check||'先听一遍，再把起音在闷弦上打出来。')+'</p>'+button('开始练习　▶','open:'+first.id,'pri')+'</div><div class="paper agenda"><div class="row"><h2>今日安排</h2><div>'+[5,15,25].map(n=>chip(n+'′',n===mins,'mins:'+n)).join('')+'</div></div>'+(daily||'<p>今日已完成。可以自由复习，明天再看进度。</p>')+'</div></div>'+
+ return header('today')+calendar()+backupPanel()+'<div class="duo"><div><div class="kicker">'+category(hero)+' · '+kind[first.kind]+'　/　'+esc(scope(first))+'</div><h1>'+esc(tracks[first.code].title)+'</h1><h2>'+esc(first.name)+'</h2><p>'+esc(first.pulse||first.check||'先听一遍，再把起音在闷弦上打出来。')+'</p>'+button('开始练习　▶','open:'+first.id,'pri')+'</div><div class="paper agenda"><div class="row"><h2>今日安排</h2><div>'+[5,15,25].map(n=>chip(n+'′',n===mins,'mins:'+n)).join('')+'</div></div>'+(daily||'<p>今日已完成。可以自由复习，明天再看进度。</p>')+'</div></div>'+
  (primary?'<div class="summary"><div class="row"><b>'+esc(tracks[primary].title)+' · 整曲进度</b>'+button('查看路线 →','song')+'</div>'+meter()+'</div>':button('选择一份完整曲谱 →','shelf','line'))
 }
 
@@ -3329,6 +3446,7 @@ function screen(name){
  stop();if(syncProgress())prepare();page=name;refresh()
  R.app.show('studio');root.hidden=false;R.app.paint('hendrix')
  root.innerHTML=({today,song:roadmap,skills:library,shelf}[name])()
+ if($('progressFile'))$('progressFile').onchange=importProgress
  if($('courseFile'))$('courseFile').onchange=readPack
  scrollTo(0,0)
 }
@@ -3534,7 +3652,7 @@ function grade(grade){
  if(!s.passed)return
  const more=(sessionDay===day()&&session.map(byId).find(x=>x&&x.id!==active.id&&state.records[x.id]?.lastDay!==day()&&status(x).unlocked))||all().find(x=>mode(x)===mode(active)&&status(x).unlocked&&!status(x).passed)
  $('modes').hidden=true;$('advanceStudio').hidden=true
- $('assess').innerHTML='<b>'+(stats.mastered&&active.kind==='memory'?'已加入可背弹曲库':'已通过 · 下次复习 '+(s.nextDue-day())+' 天后')+'</b>'+button('回到今天','today','line')+(more?button('下一项 →','open:'+more.id,'pri'):'')
+ $('assess').innerHTML='<b>'+(stats.mastered&&active.kind==='memory'?'已加入可背弹曲库':'已通过 · '+(writeFailed?'请导出进度':'本机已保存')+' · 下次复习 '+(s.nextDue-day())+' 天后')+'</b>'+button('回到今天','today','line')+(more?button('下一项 →','open:'+more.id,'pri'):'')
 }
 async function practice(u){
  stop();const token=version;active=u;source=tracks[u.code];A=Math.max(0,u.start);B=Math.min(u.end,source.end-source.start)
@@ -3561,6 +3679,8 @@ root.onclick=e=>{
  const b=e.target.closest('[data-do]');if(!b)return
  const [cmd,...args]=b.dataset.do.split(':'),v=args.join(':')
  if(['today','song','skills','shelf'].includes(cmd))return screen(cmd)
+ if(cmd==='recover')return recover()
+ if(cmd==='export')return exportProgress()
  if(cmd==='classic'||cmd==='import'){showClassic();if(cmd==='import')$('toRiffs').click();return}
  if(cmd==='mins'){if(syncProgress())prepare();store.mins=+v;save();return screen('today')}
  if(cmd==='primary'){syncProgress();store.primary=v;save();prepare();return screen('song')}
@@ -3648,6 +3768,7 @@ document.addEventListener('visibilitychange',resumeToday)
 addEventListener('storage',e=>{if(e.key===key)resumeToday()})
 setInterval(resumeToday,60000)
 async function openRoom(explicit){
+ await ready
  if(pack)return enter()
  if(busy)return
  const token=typeof explicit==='string'?explicit:ticket||get(savedKey)
@@ -3689,7 +3810,7 @@ async function openRoom(explicit){
  }finally{busy=false}
 }
 $('courseOpen').onclick=()=>openRoom()
-if(embedded&&!location.hash)enter()
+if(embedded&&!location.hash)ready.then(enter)
 else if(ticket||location.hash==='#studio'||location.hash.startsWith('#studio-')||(!location.hash&&(get(savedKey)||oldNumber())))openRoom()
 })(globalThis.RC,globalThis.RiffPlan)
 </script>
