@@ -1,5 +1,5 @@
 /* keeps the page usable without a connection; a new version replaces the old one */
-const C = 'daily-riff-98b4b441e0', FILES = ['./', 'app.webmanifest', 'icon-180.png', 'icon-512.png', 'vendor/alphaTab.min.js', 'book-c6d338683a.bin'];
+const C = 'daily-riff-9a9f2679c5', FILES = ['./', 'app.webmanifest', 'icon-180.png', 'icon-512.png', 'vendor/alphaTab.min.js', 'book-c6d338683a.bin'];
 /* the recordings are big and hardly ever change: they stay when the page is updated */
 const B = 'daily-riff-sound-9d5efaa75a.bin', BIG = 'sound-9d5efaa75a.bin';
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));

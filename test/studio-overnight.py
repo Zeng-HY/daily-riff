@@ -14,7 +14,7 @@ with sync_playwright() as pw:
  p.goto(base+'#'+key,wait_until='domcontentloaded')
  p.wait_for_selector('.calendar')
  hit=lambda k:p.locator('[data-do="'+k+'"]').first.click()
- assert '第 1 天' in p.inner_text('.calendar')
+ assert '尚无练习记录' in p.inner_text('.calendar')
  p.click('#studio .pri');p.wait_for_selector('#listenBtn:enabled');hit('mode:2');hit('grade:pass');hit('today')
  assert '今天通过' in p.inner_text('.calendar')
  p.evaluate("""()=>{let k='daily-studio-1',d=JSON.parse(localStorage[k]);delete d.courses['15A'].history;localStorage[k]=JSON.stringify(d)}""")
