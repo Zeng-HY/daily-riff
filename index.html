@@ -262,6 +262,15 @@ svg { display: block; } .ico svg { width: 28px; height: 28px; fill: none; stroke
 .privateEntry small{display:block}
 .privateEntry input{padding:10px 12px;border:1px solid #9b8067;border-radius:6px;background:#fffbf0;width:165px;max-width:100%}
 #studio .privateEntry .pri{min-height:44px;font-size:17px;padding:0 22px}
+
+#studio .calendar{display:flex;align-items:baseline;gap:8px 26px;flex-wrap:wrap}
+#studio .dateLine{font-size:17px;color:var(--ink)}
+#studio .dateLine b{font-size:24px}
+#studio .previous{font-size:15px;overflow-wrap:anywhere}
+#studio .previous b{color:#ffce8f}
+#studio .previous details{display:inline-block;margin-left:8px}
+#studio .agenda .unit small{line-height:1.55}
+@media(max-width:610px){#studio .calendar{margin-bottom:18px}#studio .previous{width:100%}}
 </style>
 </head>
 <body data-bytes="141635" data-course="8507a0eeb374c54d63241659.bin" data-style="hendrix" data-sound="sound-9d5efaa75a.bin" data-book="book-c6d338683a.bin">
@@ -3126,9 +3135,20 @@ let tracks=pack?.songs||{}, lessons=pack?.lessons||[], route=pack?.route||[]
 const key='daily-studio-1', day=()=>{const d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000}
 const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 const note=m=>['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'][m%12]
-let store={};try{store=JSON.parse(localStorage.getItem(key))||{}}catch{}
+let store={},snapshot=null
+function syncProgress(){
+ try{
+  const raw=localStorage.getItem(key)
+  if(!raw||raw===snapshot)return false
+  const latest=JSON.parse(raw)
+  if(!latest?.courses)return false
+  store=latest;snapshot=raw
+  return true
+ }catch{return false}
+}
+syncProgress()
 store.courses??={}; store.mins||=15
-function save(){try{localStorage.setItem(key,JSON.stringify(store))}catch{alert('浏览器未保存练习进度。请检查本地存储。')}}
+function save(){try{const raw=JSON.stringify(store);localStorage.setItem(key,raw);snapshot=raw}catch{alert('浏览器未保存练习进度。请检查本地存储。')}}
 const kind={phrase:'短句',section:'整段',join:'串联',full:'全曲',memory:'背弹',skill:'专项'}
 const mode=(x)=>x.kind==='skill'?'skill':'song'
 let units,sections,skills,primary,state,stats,queue,active,source,version=0
@@ -3204,6 +3224,35 @@ function prepare(){
  }
  state=store.courses[primary||'preview']??=P.fresh()
 }
+// Keep old pass dates even when the same phrase is reviewed on later days.
+function historyOf(course){
+ const days=course.history??={}
+ for(const [id,r] of Object.entries(course.records)){
+  for(const n of [r.passDay,r.lastDay,r.lastProgress,r.lastReview,...(r.days||[])]){
+   if(!Number.isInteger(n))continue
+   const passed=r.passDay===n||r.days?.includes(n)||(r.lastDay===n&&r.passed&&r.grade==='pass')
+   const list=days[n]??=[]
+   if(passed&&!list.includes(id))list.push(id)
+  }
+ }
+ return days
+}
+function calendar(){
+ const now=day(),d=new Date(),history=historyOf(state)
+ const number=1+Object.keys(history).filter(x=>+x<now).length
+ const summary=(n,title)=>{
+  const passed=(history[n]||[]).map(byId).filter(Boolean)
+  if(!passed.length)return ''
+  const names=passed.map(u=>esc(tracks[u.code].title)+' · '+esc(scope(u)))
+  const first=names.slice(0,2).join('　/　')
+  return '<div class="previous"><b>'+title+'</b>　'+first+(names.length>2?'<details><summary>另有 '+(names.length-2)+' 项</summary>'+names.slice(2).join('<br>')+'</details>':'')+'</div>'
+ }
+ return '<div class="calendar"><div class="dateLine"><b>第 '+number+' 天</b>　'+(d.getMonth()+1)+' 月 '+d.getDate()+' 日 · 星期'+'日一二三四五六'[d.getDay()]+'</div>'+summary(now-1,'昨天通过')+summary(now,'今天通过')+'</div>'
+}
+function category(t){
+ if(!t)return '自由练习'
+ return ({review:'到期复习',retry:'回练',continue:'继续练习'})[t.reason]||(t.kind==='skill'?'专项新课':'今日新课')
+}
 function refresh(){stats=P.stats(state,day(),all());queue=P.today(state,day(),all(),store.mins)}
 const status=u=>stats.byId[u.id]
 const label=u=>u.kind==='skill'?u.title:tracks[u.code].title+' · '+u.title
@@ -3230,9 +3279,9 @@ function today(){
  const spare=Math.max(0,mins-queue.minutes)
  const daily=suggest.map((a,i)=>{const u=a.unit
   const time=a.minutes+(i===0?spare-(suggest.length>1?Math.floor(spare*.3):0):i===1?Math.floor(spare*.3):0)
-  return button('<i>'+String(i+1).padStart(2,'0')+'</i><span><b>'+esc(label(u))+'</b><small>'+(a.reason==='review'?'复习':kind[u.kind])+' · '+esc(u.name)+'</small></span><em>'+time+'′</em>','open:'+u.id,'unit')
+  return button('<i>'+String(i+1).padStart(2,'0')+'</i><span><b>'+esc(label(u))+'</b><small>'+category(a)+' · '+esc(scope(u))+'<br>'+esc(u.name)+'</small></span><em>'+time+'′</em>','open:'+u.id,'unit')
  }).join('')
- return header('today')+'<div class="duo"><div><div class="kicker">'+(hero?.reason==='review'?'到期复习':kind[first.kind])+'　/　'+esc(scope(first))+'</div><h1>'+esc(tracks[first.code].title)+'</h1><h2>'+esc(first.name)+'</h2><p>'+esc(first.pulse||first.check||'先听一遍，再把起音在闷弦上打出来。')+'</p>'+button('开始练习　▶','open:'+first.id,'pri')+'</div><div class="paper agenda"><div class="row"><h2>今日安排</h2><div>'+[5,15,25].map(n=>chip(n+'′',n===mins,'mins:'+n)).join('')+'</div></div>'+(daily||'<p>今日已完成。可以自由复习，明天再看进度。</p>')+'</div></div>'+
+ return header('today')+calendar()+'<div class="duo"><div><div class="kicker">'+category(hero)+' · '+kind[first.kind]+'　/　'+esc(scope(first))+'</div><h1>'+esc(tracks[first.code].title)+'</h1><h2>'+esc(first.name)+'</h2><p>'+esc(first.pulse||first.check||'先听一遍，再把起音在闷弦上打出来。')+'</p>'+button('开始练习　▶','open:'+first.id,'pri')+'</div><div class="paper agenda"><div class="row"><h2>今日安排</h2><div>'+[5,15,25].map(n=>chip(n+'′',n===mins,'mins:'+n)).join('')+'</div></div>'+(daily||'<p>今日已完成。可以自由复习，明天再看进度。</p>')+'</div></div>'+
  (primary?'<div class="summary"><div class="row"><b>'+esc(tracks[primary].title)+' · 整曲进度</b>'+button('查看路线 →','song')+'</div>'+meter()+'</div>':button('选择一份完整曲谱 →','shelf','line'))
 }
 
@@ -3277,7 +3326,7 @@ let page='today',aud=[],which=0,A=0,B=0,repeat=true,hidden=false,step=0,frameId,
 const current=()=>aud[which]
 function stop(){cancelAnimationFrame(frameId);for(const a of aud.filter(Boolean)){a.pause();if(a.src.startsWith('blob:'))URL.revokeObjectURL(a.src);a.removeAttribute('src');a.load()}aud=[];version++;R.app.awake(false)}
 function screen(name){
- stop();page=name;refresh()
+ stop();if(syncProgress())prepare();page=name;refresh()
  R.app.show('studio');root.hidden=false;R.app.paint('hendrix')
  root.innerHTML=({today,song:roadmap,skills:library,shelf}[name])()
  if($('courseFile'))$('courseFile').onchange=readPack
@@ -3473,7 +3522,11 @@ function focusAt(t){
 function grade(grade){
  if(!status(active).unlocked||(grade==='pass'&&testOnly()&&!examDone))return
  if(grade==='pass'&&speed<(['memory','full'].includes(active.kind)?100:active.speed)){text('gradeNote','本次速度低于通过要求，继续慢练。');return}
- P.mark(state,day(),active,grade,speed);save();refresh()
+ const courseId=primary||'preview'
+ if(syncProgress())state=store.courses[courseId]??=P.fresh()
+ historyOf(state)
+ P.mark(state,day(),active,grade,speed)
+ historyOf(state);save();refresh()
  current()?.pause()
  if(grade==='miss'&&B-A>6){focusAt(current().currentTime);setSpeed(status(active).speed);return}
  if(grade!=='pass'){setMode(1);text('cue',grade==='miss'?'先慢一点，单练出错的落点。':'升速后再练一遍，注意留白。');return}
@@ -3509,8 +3562,8 @@ root.onclick=e=>{
  const [cmd,...args]=b.dataset.do.split(':'),v=args.join(':')
  if(['today','song','skills','shelf'].includes(cmd))return screen(cmd)
  if(cmd==='classic'||cmd==='import'){showClassic();if(cmd==='import')$('toRiffs').click();return}
- if(cmd==='mins'){store.mins=+v;save();return screen('today')}
- if(cmd==='primary'){store.primary=v;save();prepare();return screen('song')}
+ if(cmd==='mins'){if(syncProgress())prepare();store.mins=+v;save();return screen('today')}
+ if(cmd==='primary'){syncProgress();store.primary=v;save();prepare();return screen('song')}
  if(cmd==='open'){practice(byId(v));return}
  if(cmd==='back')return screen(page)
  if(!current())return
@@ -3585,7 +3638,15 @@ async function synth(){
  }catch{if(tok===version)text('net','合成音加载失败，请点合成吉他重试。')}
  finally{btn.disabled=false}
 }
-function enter(){prepare();screen('today')}
+function enter(){syncProgress();prepare();screen('today')}
+function resumeToday(){
+ if(root.hidden||document.hidden||page!=='today'||!root.querySelector('.calendar'))return
+ if(syncProgress()||sessionDay!==day())enter()
+}
+addEventListener('pageshow',resumeToday)
+document.addEventListener('visibilitychange',resumeToday)
+addEventListener('storage',e=>{if(e.key===key)resumeToday()})
+setInterval(resumeToday,60000)
 async function openRoom(explicit){
  if(pack)return enter()
  if(busy)return
